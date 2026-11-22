@@ -1,0 +1,12 @@
+/.build/
+/dist/
+/ponytail.zip
+/references/
+*.user
+*.pfx
+*.keystore
+*.p12
+*.key
+*.pem
+*.secret
+*.pass
