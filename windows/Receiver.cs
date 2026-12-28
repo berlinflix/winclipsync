@@ -28,6 +28,7 @@ namespace Uni {
         public volatile bool Locked;
         long order;
         long clipboardChanged;
+        Frame latest;
         public long Latest { get { return Interlocked.Read(ref order); } }
 
         public void ClipboardChanged() {
@@ -39,18 +40,34 @@ namespace Uni {
             if (Paused || Locked || frame.Lifetime <= 0) return;
             if (frame.Kind == 1 && Privacy.BlockedText(Frame.Text(frame.Bytes))) return;
             Interlocked.Increment(ref order);
-            Session[] targets;
-            lock (gate) targets = sessions.Where(session => session.Alive && session.Device != frame.Source)
-                .GroupBy(session => session.Device).Select(group => group.OrderBy(session => session.Link).First()).ToArray();
-            foreach (Session target in targets) target.Queue(frame);
+            lock (gate) {
+                latest = frame;
+                foreach (Session target in sessions.Where(session => session.Alive && session.Device != frame.Source)
+                    .GroupBy(session => session.Device).Select(group => group.OrderBy(session => session.Link).First())) target.Queue(frame);
+            }
+        }
+
+        // A copy whose link died unacknowledged goes out on the device's next live link, unless a newer copy replaced it.
+        void Retry(string device, Frame frame) {
+            lock (gate) {
+                if (frame != latest || Paused || Locked || frame.Lifetime <= 0) return;
+                Session target = sessions.Where(session => session.Alive && session.Device == device).OrderBy(session => session.Link).FirstOrDefault();
+                if (target != null) target.Queue(frame);
+            }
         }
 
         public Receiver(State state, Func<Frame, long, uint, bool> publish, Action<string> status) {
             this.state = state; this.publish = publish; this.status = status;
         }
 
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        static extern bool SetHandleInformation(IntPtr handle, int mask, int flags);
+
+        // adb's background server inherits Uni's handles and outlives it, so keep sockets out of child processes.
+        static Socket Private(Socket socket) { SetHandleInformation(socket.Handle, 1, 0); return socket; }
+
         public void Start(IPAddress address, int port) {
-            listener = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            listener = Private(new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp));
             listener.Bind(new IPEndPoint(address, port));
             listener.Listen(8);
             var thread = new Thread(Accept) { IsBackground = true, Name = "uni-wifi" };
@@ -63,7 +80,7 @@ namespace Uni {
         void Accept() {
             while (running) {
                 try {
-                    Socket socket = listener.Accept();
+                    Socket socket = Private(listener.Accept());
                     if (!slots.Wait(0)) { socket.Dispose(); continue; }
                     lock (gate) sockets.Add(socket);
                     ThreadPool.QueueUserWorkItem(delegate {
@@ -88,7 +105,7 @@ namespace Uni {
                                 Thread.Sleep(60000);
                                 continue;
                             }
-                            using (var socket = new Socket((AddressFamily)32, SocketType.Stream, (ProtocolType)3)) {
+                            using (var socket = Private(new Socket((AddressFamily)32, SocketType.Stream, (ProtocolType)3))) {
                                 lock (gate) sockets.Add(socket);
                                 try {
                                     try { socket.ReceiveBufferSize = 262144; }
@@ -123,7 +140,7 @@ namespace Uni {
             }
         }
 
-        bool Handle(Socket socket, Link link) {
+        internal bool Handle(Socket socket, Link link) {
             bool authenticated = false;
             try {
                 if (link != Link.Bluetooth) { socket.NoDelay = true; socket.ReceiveTimeout = 15000; socket.SendTimeout = 15000; }
@@ -141,7 +158,7 @@ namespace Uni {
                         authenticated = true;
                         deadline.Change(Timeout.Infinite, Timeout.Infinite);
                         if (link != Link.Bluetooth) socket.ReceiveTimeout = 0;
-                        using (var session = new Session(deviceId, link, tls, socket, delegate { return running && !Paused && !Locked && state.Authorized(deviceId, secret); })) {
+                        using (var session = new Session(deviceId, link, tls, socket, delegate { return running && !Paused && !Locked && state.Authorized(deviceId, secret); }, frame => Retry(deviceId, frame))) {
                         lock (gate) {
                             foreach (Session previous in sessions.Where(existing => existing.Device == deviceId && existing.Link == link).ToArray()) previous.Dispose();
                             sessions.Add(session);

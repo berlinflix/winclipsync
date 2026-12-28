@@ -120,5 +120,63 @@ namespace Uni {
             } finally { state.Certificate.Dispose(); }
             Console.WriteLine("Two-device PC checks passed: authenticated reconnect replaces stale session, text/PNG fanout, no inbound rebroadcast, unchanged IDs/bytes/expiry, duplicate and pause/lock rejection");
         }
+
+        static void CheckBluetoothRetry(string directory) {
+            var state = new State(Path.Combine(directory, "bluetooth-retry"));
+            var phone = new Device { Id = Guid.NewGuid().ToString("N"), Secret = Convert.ToBase64String(State.Random(32)), Serial = "retry-android" };
+            state.Add(phone);
+            var radioListener = new TcpListener(IPAddress.Loopback, 0);
+            try {
+                using (var linked = new CountdownEvent(2))
+                using (var receiver = new Receiver(state, delegate(Frame frame, long order, uint sequence) { return true; }, delegate(string status) {
+                    if (status.StartsWith("Connected securely over ")) try { linked.Signal(); } catch (InvalidOperationException) { }
+                })) {
+                    receiver.Start(IPAddress.Loopback, 0);
+                    radioListener.Start();
+                    // A loopback socket stands in for the phone's Bluetooth RFCOMM link.
+                    ThreadPool.QueueUserWorkItem(delegate { try { receiver.Handle(radioListener.AcceptSocket(), Link.Bluetooth); } catch (Exception) { } });
+                    using (SslStream wifi = Connect(state, phone, receiver.Port, false))
+                    using (SslStream radio = Connect(state, phone, ((IPEndPoint)radioListener.LocalEndpoint).Port, false)) {
+                        Assert(wifi.ReadByte() == 1 && radio.ReadByte() == 1 && linked.Wait(5000), "Retry test links were not registered");
+                        Assert(Frame.Int32(radio) == Frame.Hosts, "Bluetooth link did not receive address hints");
+                        Frame.Read(radio, radio.ReadByte() * 4);
+                        Frame copy = Frame.New(1, Encoding.UTF8.GetBytes("Uni Bluetooth retry"));
+                        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+                        receiver.Broadcast(copy);
+                        Assert(Frame.Header(wifi).Id == copy.Id, "Copy did not prefer the Wi-Fi link");
+                        // The phone has left Wi-Fi, so that copy is never acknowledged.
+                        radio.ReadTimeout = 15000;
+                        CheckPcCopy(radio, copy);
+                        Assert(elapsed.ElapsedMilliseconds >= 9000 && elapsed.ElapsedMilliseconds < 14000, "Unacknowledged Wi-Fi copy did not move to Bluetooth after about 10 seconds");
+                        NoHubFrames(radio);
+                        Assert(SpinWait.SpinUntil(delegate {
+                            try { wifi.ReadTimeout = 200; return wifi.ReadByte() < 0; } catch (IOException) { return true; }
+                        }, 3000), "Dead Wi-Fi link stayed open after its copy moved to Bluetooth");
+                    }
+                }
+            } finally { radioListener.Stop(); state.Certificate.Dispose(); }
+            Console.WriteLine("Bluetooth retry check passed: an unacknowledged Wi-Fi copy went out once over Bluetooth after about 10 seconds");
+        }
+
+        static void CheckPortReleased(string directory) {
+            var state = new State(Path.Combine(directory, "port-release"));
+            System.Diagnostics.Process child = null;
+            try {
+                int port;
+                using (var receiver = new Receiver(state, delegate(Frame frame, long order, uint sequence) { return true; }, delegate(string status) { })) {
+                    receiver.Start(IPAddress.Loopback, 0);
+                    port = receiver.Port;
+                    // Started like adb: redirected output makes Windows pass inheritable handles to the child.
+                    child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c ping -n 8 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true });
+                }
+                var probe = new TcpListener(IPAddress.Loopback, port);
+                try { probe.Start(); } catch (SocketException) { Assert(false, "A child process kept Uni's listening port open after Uni stopped"); }
+                finally { probe.Stop(); }
+            } finally {
+                if (child != null) { if (!child.HasExited) child.Kill(); child.Dispose(); }
+                state.Certificate.Dispose();
+            }
+            Console.WriteLine("Port release check passed: child processes do not inherit Uni's sockets");
+        }
     }
 }

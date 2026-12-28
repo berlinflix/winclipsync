@@ -16,13 +16,14 @@ namespace Uni {
         public readonly SslStream Stream;
         readonly Socket socket;
         readonly Func<bool> allowed;
+        readonly Action<Frame> retry;
         readonly object writeLock = new object();
         readonly BlockingCollection<Frame> queue = new BlockingCollection<Frame>(1);
         readonly ConcurrentDictionary<string, TaskCompletionSource<int>> acknowledgements = new ConcurrentDictionary<string, TaskCompletionSource<int>>();
         public volatile bool Alive = true;
 
-        public Session(string device, Link link, SslStream stream, Socket socket, Func<bool> allowed) {
-            Device = device; Link = link; Stream = stream; this.socket = socket; this.allowed = allowed;
+        public Session(string device, Link link, SslStream stream, Socket socket, Func<bool> allowed, Action<Frame> retry) {
+            Device = device; Link = link; Stream = stream; this.socket = socket; this.allowed = allowed; this.retry = retry;
             var worker = new Thread(SendLoop) { IsBackground = true, Name = "uni-send" };
             worker.Start();
         }
@@ -35,20 +36,28 @@ namespace Uni {
         }
 
         void SendLoop() {
+            Frame sending = null;
             try {
                 foreach (Frame frame in queue.GetConsumingEnumerable()) {
                     if (frame.Lifetime <= 0 || !allowed()) continue;
                     var completion = new TaskCompletionSource<int>();
                     if (!acknowledgements.TryAdd(frame.Id, completion)) throw new InvalidDataException();
+                    sending = frame;
                     try {
                         using (var deadline = new Timer(delegate { Dispose(); }, null, frame.Lifetime, Timeout.Infinite)) {
                             lock (writeLock) frame.Write(Stream);
-                            if (!completion.Task.Wait(Math.Max(1, frame.Lifetime))) throw new IOException("No acknowledgement");
+                            // A phone that leaves Wi-Fi never closes its socket; stop waiting so the copy can go over Bluetooth.
+                            int wait = Link == Link.Wifi ? Math.Min(10000, frame.Lifetime) : frame.Lifetime;
+                            if (!completion.Task.Wait(Math.Max(1, wait))) throw new IOException("No acknowledgement");
                             completion.Task.GetAwaiter().GetResult();
                         }
                     } finally { TaskCompletionSource<int> removed; acknowledgements.TryRemove(frame.Id, out removed); }
+                    sending = null;
                 }
-            } catch (Exception) { Dispose(); }
+            } catch (Exception) {
+                Dispose();
+                if (sending != null) retry(sending);
+            }
         }
 
         public void ReadAck() {
