@@ -56,6 +56,9 @@ namespace Uni {
                 }
             } catch (Exception) {
                 Dispose();
+                // A newer copy may be waiting behind the stuck one; only the latest copy is resent.
+                Frame queued;
+                if (queue.TryTake(out queued)) retry(queued);
                 if (sending != null) retry(sending);
             }
         }

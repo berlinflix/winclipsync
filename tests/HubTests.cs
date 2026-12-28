@@ -121,8 +121,8 @@ namespace Uni {
             Console.WriteLine("Two-device PC checks passed: authenticated reconnect replaces stale session, text/PNG fanout, no inbound rebroadcast, unchanged IDs/bytes/expiry, duplicate and pause/lock rejection");
         }
 
-        static void CheckBluetoothRetry(string directory) {
-            var state = new State(Path.Combine(directory, "bluetooth-retry"));
+        static void CheckBluetoothRetry(string directory, bool newerCopy) {
+            var state = new State(Path.Combine(directory, newerCopy ? "bluetooth-retry-newer" : "bluetooth-retry"));
             var phone = new Device { Id = Guid.NewGuid().ToString("N"), Secret = Convert.ToBase64String(State.Random(32)), Serial = "retry-android" };
             state.Add(phone);
             var radioListener = new TcpListener(IPAddress.Loopback, 0);
@@ -145,6 +145,11 @@ namespace Uni {
                         receiver.Broadcast(copy);
                         Assert(Frame.Header(wifi).Id == copy.Id, "Copy did not prefer the Wi-Fi link");
                         // The phone has left Wi-Fi, so that copy is never acknowledged.
+                        if (newerCopy) {
+                            // A second copy waits behind the stuck one; only this newer copy may go out over Bluetooth.
+                            copy = Frame.New(1, Encoding.UTF8.GetBytes("Uni Bluetooth retry, newer copy"));
+                            receiver.Broadcast(copy);
+                        }
                         radio.ReadTimeout = 15000;
                         CheckPcCopy(radio, copy);
                         Assert(elapsed.ElapsedMilliseconds >= 9000 && elapsed.ElapsedMilliseconds < 14000, "Unacknowledged Wi-Fi copy did not move to Bluetooth after about 10 seconds");
@@ -155,7 +160,8 @@ namespace Uni {
                     }
                 }
             } finally { radioListener.Stop(); state.Certificate.Dispose(); }
-            Console.WriteLine("Bluetooth retry check passed: an unacknowledged Wi-Fi copy went out once over Bluetooth after about 10 seconds");
+            Console.WriteLine(newerCopy ? "Bluetooth retry check passed: of two copies stuck behind a dead Wi-Fi link, only the newer went out over Bluetooth"
+                : "Bluetooth retry check passed: an unacknowledged Wi-Fi copy went out once over Bluetooth after about 10 seconds");
         }
 
         static void CheckPortReleased(string directory) {

@@ -172,7 +172,8 @@ namespace Uni {
                 CheckStartup(directory);
                 CheckIcon();
                 CheckAndroidHub(directory);
-                CheckBluetoothRetry(directory);
+                CheckBluetoothRetry(directory, false);
+                CheckBluetoothRetry(directory, true);
                 CheckPortReleased(directory);
                 var state = new State(directory);
                 var device = new Device { Id = Guid.NewGuid().ToString("N"), Secret = Convert.ToBase64String(State.Random(32)), Serial = "self-test" };
