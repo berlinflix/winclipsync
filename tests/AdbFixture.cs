@@ -2,7 +2,7 @@ using System;
 
 static class AdbFixture {
     public static int Main(string[] arguments) {
-        string serial = Environment.GetEnvironmentVariable("UNI_TEST_USB_SERIAL");
+        string serial = Environment.GetEnvironmentVariable("WINCLIPSYNC_TEST_USB_SERIAL");
         if (arguments.Length == 2 && arguments[0] == "-d" && arguments[1] == "get-serialno") {
             if (serial == null) return 1;
             Console.WriteLine(serial);

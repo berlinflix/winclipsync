@@ -3,11 +3,13 @@ using System.IO;
 using System.Text;
 using System.Diagnostics;
 
-namespace Uni {
+namespace WinClipSync {
     public sealed class Frame {
         public const int Magic = 0x554e4933;
         public const int Ack = 0x41434b32;
         public const int Hosts = 0x484f5331;
+        public const int Peer = 0x50454552;
+        public const int MaxControl = 4096;
         public const int MaxImage = 20 * 1024 * 1024;
         public const int MaxText = 1024 * 1024;
         public string Id;

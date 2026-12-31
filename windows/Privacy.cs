@@ -1,7 +1,7 @@
 using System;
 using System.Text.RegularExpressions;
 
-namespace Uni {
+namespace WinClipSync {
     public static class Privacy {
         static readonly Regex Labelled = new Regex(@"\b(?:password|passwd|pwd|otp|verification[ _-]?code|security[ _-]?code|access[ _-]?token|refresh[ _-]?token|api[ _-]?key|client[ _-]?secret|cvv|cvc|iban|account[ _-]?number|aadhaar|aadhar)\s*[:=]\s*\S+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
         static readonly Regex Token = new Regex(@"(?:\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|\b(?:gh[pousr]_|github_pat_|sk-(?:proj-)?)[A-Za-z0-9_-]{16,}|\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+|-----BEGIN [A-Z ]*PRIVATE KEY-----)", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));

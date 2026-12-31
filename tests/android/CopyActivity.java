@@ -1,4 +1,4 @@
-package com.uniecosystem.fixture;
+package com.winclipsync.fixture;
 
 import android.app.Activity;
 import android.content.ClipData;
@@ -14,7 +14,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 
 public final class CopyActivity extends Activity {
-    static final String TEXT = "Uni Android background test नमस्ते 🌍";
+    static final String TEXT = "WinClipSync Android background test नमस्ते 🌍";
     static String request;
     static boolean baselineReady;
     private String command;
@@ -50,7 +50,7 @@ public final class CopyActivity extends Activity {
     private void copyImage() throws Exception {
         prepareImage();
         ClipData clip = new ClipData("image", new String[] { "image/jpeg", "text/plain" },
-                new ClipData.Item("https://example.com/image", null, null, Uri.parse("content://com.uniecosystem.fixture.images/" + imageFile().getName())));
+                new ClipData.Item("https://example.com/image", null, null, Uri.parse("content://com.winclipsync.fixture.images/" + imageFile().getName())));
         getSystemService(ClipboardManager.class).setPrimaryClip(clip);
         baselineReady = true;
     }
@@ -64,7 +64,7 @@ public final class CopyActivity extends Activity {
     private String checkImage(ClipData clip) throws Exception {
         if (clip == null || clip.getItemCount() != 1 || clip.getItemAt(0).getUri() == null) return "IMAGE_NOT_RECEIVED";
         Uri uri = clip.getItemAt(0).getUri();
-        if (!"content".equals(uri.getScheme()) || !"com.uniecosystem.images".equals(uri.getAuthority())) return "IMAGE_NOT_RECEIVED";
+        if (!"content".equals(uri.getScheme()) || !"com.winclipsync.images".equals(uri.getAuthority())) return "IMAGE_NOT_RECEIVED";
         try (java.io.InputStream incoming = new java.io.BufferedInputStream(getContentResolver().openInputStream(uri));
              java.io.InputStream original = new java.io.BufferedInputStream(new java.io.FileInputStream(imageFile()))) {
             int value;
@@ -73,7 +73,7 @@ public final class CopyActivity extends Activity {
         }
     }
     private void receiveCommand() {
-        if (!"com.uniecosystem.fixture.COMMAND".equals(getIntent().getAction())) return;
+        if (!"com.winclipsync.fixture.COMMAND".equals(getIntent().getAction())) return;
         command = null;
         request = null;
         String incoming = getIntent().getStringExtra("request");
@@ -91,14 +91,14 @@ public final class CopyActivity extends Activity {
             String operation = request;
             new Thread(() -> {
                 String result;
-                try { com.uniecosystem.PeerLoopback.run(this); result = "PEER_TLS_OK"; }
+                try { com.winclipsync.PeerLoopback.run(this); result = "PEER_TLS_OK"; }
                 catch (Exception failure) {
                     for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
                         StackTraceElement[] trace = cause.getStackTrace();
-                        android.util.Log.w("UniPeerFixture", cause.getClass().getSimpleName() + (trace.length == 0 ? "" : " at " + trace[0]));
+                        android.util.Log.w("WinClipSyncPeerFixture", cause.getClass().getSimpleName() + (trace.length == 0 ? "" : " at " + trace[0]));
                         if (cause instanceof javax.net.ssl.SSLException && cause.getMessage() != null) {
                             java.util.regex.Matcher reason = java.util.regex.Pattern.compile("error:[0-9a-fA-F]+:[A-Za-z_ ]+:[A-Za-z_ ]+:([A-Z_0-9]+)").matcher(cause.getMessage());
-                            if (reason.find()) android.util.Log.w("UniPeerFixture", "TLS reason " + reason.group(1));
+                            if (reason.find()) android.util.Log.w("WinClipSyncPeerFixture", "TLS reason " + reason.group(1));
                         }
                     }
                     result = "PEER_TLS_FAILED";
@@ -129,7 +129,7 @@ public final class CopyActivity extends Activity {
         text = new TextView(this);
         text.setText("Separate-app clipboard test");
         try {
-            getContentResolver().call(Uri.parse("content://com.uniecosystem.bridge"), "status", null, null);
+            getContentResolver().call(Uri.parse("content://com.winclipsync.bridge"), "status", null, null);
             throw new IllegalStateException("Another app accessed the private clipboard bridge");
         } catch (SecurityException expected) { }
         layout.addView(text);
@@ -162,11 +162,17 @@ public final class CopyActivity extends Activity {
             try {
                 ClipData clip = getSystemService(ClipboardManager.class).getPrimaryClip();
                 if (clip != null && clip.getItemCount() == 1 && clip.getItemAt(0).getText() != null)
-                    report(matchesText(clip, "Uni PC to Android test") ? "TEXT_OK" : "TEXT_MISMATCH");
+                    report(matchesText(clip, "WinClipSync PC to Android test") ? "TEXT_OK" : "TEXT_MISMATCH");
                 else report(checkImage(clip));
             } catch (Exception failure) { report("PASTE_FAILED"); }
         });
         layout.addView(check);
+        // Android 15+ draws apps edge to edge; without this the first button sits under the status bar and misses taps.
+        layout.setOnApplyWindowInsetsListener((view, insets) -> {
+            android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            return insets;
+        });
         setContentView(layout);
         receiveCommand();
     }

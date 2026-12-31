@@ -1,4 +1,4 @@
-"""Plot matched, unplugged battery readings. This tool is separate from Uni."""
+"""Plot matched, unplugged battery readings. This tool is separate from WinClipSync."""
 
 import csv
 import math
@@ -47,7 +47,7 @@ def plot(devices, pc_state, output):
     for axis, (device, pair) in zip(axes[0], devices.items()):
         values = [pair["stopped"], pair["enabled"]]
         rates = [(start - end) * 8 / hours for start, end, hours in values]
-        bars = axis.bar(["Uni stopped", "Uni enabled"], rates, color=["#637381", "#1769aa"], width=0.55)
+        bars = axis.bar(["WinClipSync stopped", "WinClipSync enabled"], rates, color=["#637381", "#1769aa"], width=0.55)
         labels = [f"{rate:.1f} pp\n{start}% → {end}% · {hours:.2f} h"
                   for rate, (start, end, hours) in zip(rates, values)]
         axis.bar_label(bars, labels=labels, padding=4, fontsize=9)

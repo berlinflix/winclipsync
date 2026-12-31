@@ -1,4 +1,4 @@
-package com.uniecosystem;
+package com.winclipsync;
 
 import android.content.Context;
 import android.net.ConnectivityManager;
@@ -34,7 +34,7 @@ import javax.net.ssl.X509ExtendedKeyManager;
 import javax.security.auth.x500.X500Principal;
 
 final class PeerIdentity {
-    private static final String ALIAS = "uni.android.peer.tls";
+    private static final String ALIAS = "winclipsync.peer.tls";
 
     private static synchronized KeyStore store() throws Exception {
         KeyStore store = KeyStore.getInstance("AndroidKeyStore");
@@ -45,7 +45,7 @@ final class PeerIdentity {
             generator.initialize(new KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_SIGN | KeyProperties.PURPOSE_VERIFY)
                     .setAlgorithmParameterSpec(new ECGenParameterSpec("secp256r1"))
                     .setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_NONE)
-                    .setCertificateSubject(new X500Principal("CN=Uni Android peer"))
+                    .setCertificateSubject(new X500Principal("CN=WinClipSync Android peer"))
                     .setCertificateSerialNumber(new BigInteger(128, new SecureRandom()).add(BigInteger.ONE))
                     .setCertificateNotBefore(new Date(now - 86400000L))
                     .setCertificateNotAfter(new Date(now + 5L * 365 * 86400000L)).build());

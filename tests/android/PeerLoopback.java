@@ -1,4 +1,4 @@
-package com.uniecosystem;
+package com.winclipsync;
 
 import android.content.Context;
 import android.os.SystemClock;
@@ -127,7 +127,7 @@ public final class PeerLoopback {
                     && "TLSv1.3".equals(((SSLEngine) engine.get(inbound)).getSession().getProtocol()), "Peer TLS negotiated another protocol");
             inbound.sendHosts("192.0.2.1"); outbound.sendHosts("192.0.2.2");
             check("192.0.2.1".equals(clientHosts.poll(2, TimeUnit.SECONDS)) && "192.0.2.2".equals(serverHosts.poll(2, TimeUnit.SECONDS)), "Authenticated peer address hints changed");
-            byte[] text = "Uni Android peer नमस्ते 🌍".getBytes(StandardCharsets.UTF_8);
+            byte[] text = "WinClipSync Android peer नमस्ते 🌍".getBytes(StandardCharsets.UTF_8);
             transfer(outbound, atServer, 1, text); transfer(inbound, atClient, 1, text);
             transfer(outbound, atServer, 2, image); transfer(inbound, atClient, 2, image);
             check(callbacks.get() == 4 && atServer.isEmpty() && atClient.isEmpty(), "Peer TLS duplicated a frame");

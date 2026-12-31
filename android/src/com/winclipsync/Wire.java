@@ -1,4 +1,4 @@
-package com.uniecosystem;
+package com.winclipsync;
 
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
@@ -10,6 +10,8 @@ public final class Wire {
     public static final int MAGIC = 0x554e4933;
     public static final int ACK = 0x41434b32;
     public static final int HOSTS = 0x484f5331;
+    public static final int PEER = 0x50454552;
+    public static final int MAX_CONTROL = 4096;
     public static final int MAX_TEXT = 1024 * 1024;
     public static final int MAX_IMAGE = 20 * 1024 * 1024;
     public static final int MAX_AGE_MS = 120000;
@@ -85,6 +87,23 @@ public final class Wire {
         output.writeInt(HOSTS);
         output.write(encoded);
         output.flush();
+    }
+
+    // Peer-pairing messages from the paired PC: a bounded UTF-8 JSON body inside the authenticated channel.
+    public static void writeControl(DataOutputStream output, byte[] message) throws IOException {
+        if (message.length == 0 || message.length > MAX_CONTROL) throw new IOException("Invalid setup message");
+        output.writeInt(PEER);
+        output.writeInt(message.length);
+        output.write(message);
+        output.flush();
+    }
+
+    public static byte[] readControl(DataInputStream input) throws IOException {
+        int length = input.readInt();
+        if (length <= 0 || length > MAX_CONTROL) throw new IOException("Invalid setup message");
+        byte[] message = new byte[length];
+        input.readFully(message);
+        return message;
     }
 
     public static String readHosts(DataInputStream input) throws IOException {

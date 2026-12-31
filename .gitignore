@@ -1,7 +1,5 @@
 /.build/
 /dist/
-/ponytail.zip
-/references/
 *.user
 *.pfx
 *.keystore

@@ -8,7 +8,7 @@ using System.Security.Principal;
 using System.Text;
 using System.Web.Script.Serialization;
 
-namespace Uni {
+namespace WinClipSync {
     public sealed class Device {
         public string Id;
         public string Secret;
@@ -30,13 +30,13 @@ namespace Uni {
 
         static string ProfileFolder() {
             string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile, Environment.SpecialFolderOption.DoNotVerify);
-            if (String.IsNullOrWhiteSpace(profile) || !Path.IsPathRooted(profile)) throw new IOException("Windows user profile is unavailable for protected Uni state.");
-            return Path.Combine(Path.GetFullPath(profile), ".uniecosystem");
+            if (String.IsNullOrWhiteSpace(profile) || !Path.IsPathRooted(profile)) throw new IOException("Windows user profile is unavailable for protected WinClipSync state.");
+            return Path.Combine(Path.GetFullPath(profile), ".winclipsync");
         }
 
         public State(string directory) {
             if (String.Equals(Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), Folder, StringComparison.OrdinalIgnoreCase)) {
-                if (Directory.Exists(directory) && (File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) throw new IOException("Uni's protected state folder cannot be a link.");
+                if (Directory.Exists(directory) && (File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) throw new IOException("WinClipSync's protected state folder cannot be a link.");
                 var security = new DirectorySecurity();
                 security.SetAccessRuleProtection(true, false);
                 using (WindowsIdentity identity = WindowsIdentity.GetCurrent()) {
@@ -53,7 +53,7 @@ namespace Uni {
                 Array.Clear(plain, 0, plain.Length);
             } else {
                 using (var rsa = new RSACng(2048)) {
-                    var request = new CertificateRequest("CN=Uni local device", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+                    var request = new CertificateRequest("CN=WinClipSync local device", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
                     request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, true));
                     var usages = new OidCollection();
                     usages.Add(new Oid("1.3.6.1.5.5.7.3.1"));

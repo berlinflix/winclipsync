@@ -1,4 +1,4 @@
-package com.uniecosystem.fixture;
+package com.winclipsync.fixture;
 
 import android.content.BroadcastReceiver;
 import android.content.Context;

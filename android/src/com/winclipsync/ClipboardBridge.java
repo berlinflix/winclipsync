@@ -1,4 +1,4 @@
-package com.uniecosystem;
+package com.winclipsync;
 
 import android.content.AttributionSource;
 import android.content.ClipData;
@@ -29,7 +29,7 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.atomic.AtomicLong;
 
 public final class ClipboardBridge {
-    static final String REMOTE = "com.uniecosystem.remote";
+    static final String REMOTE = "com.winclipsync.remote";
 
     private static boolean isRemote(ClipDescription description) {
         PersistableBundle extras = description == null ? null : description.getExtras();
@@ -63,24 +63,24 @@ public final class ClipboardBridge {
         Field field = ClipboardManager.class.getDeclaredField("mContext");
         field.setAccessible(true);
         field.set(clipboard, context);
-        if (shell.getPackageManager().getApplicationInfo("com.uniecosystem", 0).uid != expectedUid) throw new SecurityException("Wrong app identity");
+        if (shell.getPackageManager().getApplicationInfo("com.winclipsync", 0).uid != expectedUid) throw new SecurityException("Wrong app identity");
         Object activityManager = Class.forName("android.app.ActivityManager").getMethod("getService").invoke(null);
         Class<?> managerType = Class.forName("android.app.IActivityManager");
         Object holder = managerType.getMethod("getContentProviderExternal", String.class, int.class, IBinder.class, String.class)
-                .invoke(activityManager, "com.uniecosystem.bridge", 0, new Binder(), "Uni clipboard bridge");
-        if (holder == null) throw new IllegalStateException("Uni provider missing");
+                .invoke(activityManager, "com.winclipsync.bridge", 0, new Binder(), "WinClipSync clipboard bridge");
+        if (holder == null) throw new IllegalStateException("WinClipSync provider missing");
         Object provider = holder.getClass().getField("provider").get(holder);
         ((IInterface) provider).asBinder().linkToDeath(() -> System.exit(0), 0);
         Method open = Class.forName("android.content.IContentProvider").getMethod("openFile", AttributionSource.class, Uri.class, String.class,
                 Class.forName("android.os.ICancellationSignal"));
-        ParcelFileDescriptor pipe = (ParcelFileDescriptor) open.invoke(provider, context.getAttributionSource(), Uri.parse("content://com.uniecosystem.bridge/events"), "w", null);
+        ParcelFileDescriptor pipe = (ParcelFileDescriptor) open.invoke(provider, context.getAttributionSource(), Uri.parse("content://com.winclipsync.bridge/events"), "w", null);
         DataOutputStream output = new DataOutputStream(new ParcelFileDescriptor.AutoCloseOutputStream(pipe));
         ArrayBlockingQueue<Copy> changes = new ArrayBlockingQueue<>(1);
         AtomicLong lastTimestamp = new AtomicLong(-1);
         Method changed = Class.forName("android.content.IContentProvider").getMethod("call", AttributionSource.class, String.class, String.class, String.class, android.os.Bundle.class);
         clipboard.addPrimaryClipChangedListener(() -> {
             try {
-                android.os.Bundle state = (android.os.Bundle) changed.invoke(provider, context.getAttributionSource(), "com.uniecosystem.bridge", "status", null, null);
+                android.os.Bundle state = (android.os.Bundle) changed.invoke(provider, context.getAttributionSource(), "com.winclipsync.bridge", "status", null, null);
                 if (!state.getBoolean("enabled")) { changes.clear(); return; }
                 // Check metadata first so Android needn't report a read of a received clip.
                 if (isRemote(clipboard.getPrimaryClipDescription())) return;
@@ -92,8 +92,8 @@ public final class ClipboardBridge {
                 lastTimestamp.set(timestamp);
                 changes.clear();
                 Uri copiedUri = clip != null && clip.getItemCount() > 0 ? clip.getItemAt(0).getUri() : null;
-                String retained = copiedUri != null && "com.uniecosystem.images".equals(copiedUri.getAuthority()) ? copiedUri.getLastPathSegment() : null;
-                Bundle event = (Bundle) changed.invoke(provider, context.getAttributionSource(), "com.uniecosystem.bridge", "changed", retained, null);
+                String retained = copiedUri != null && "com.winclipsync.images".equals(copiedUri.getAuthority()) ? copiedUri.getLastPathSegment() : null;
+                Bundle event = (Bundle) changed.invoke(provider, context.getAttributionSource(), "com.winclipsync.bridge", "changed", retained, null);
                 long version = event.getLong("version", -1);
                 if (version < 0) return;
                 if (clip != null && clip.getItemCount() > 0) {
@@ -111,7 +111,7 @@ public final class ClipboardBridge {
                 while (true) {
                     Copy copy = changes.take();
                     ClipData clip = copy.clip;
-                    android.os.Bundle state = (android.os.Bundle) changed.invoke(provider, context.getAttributionSource(), "com.uniecosystem.bridge", "status", null, null);
+                    android.os.Bundle state = (android.os.Bundle) changed.invoke(provider, context.getAttributionSource(), "com.winclipsync.bridge", "status", null, null);
                     if (!state.getBoolean("enabled")) continue;
                     PersistableBundle extras = clip.getDescription().getExtras();
                     if (extras != null && extras.getBoolean("android.content.extra.IS_SENSITIVE", false)) continue;
@@ -151,7 +151,7 @@ public final class ClipboardBridge {
                     }
                 }
             } catch (Exception failure) { System.exit(1); }
-        }, "uni-clipboard").start();
+        }, "winclipsync-clipboard").start();
         Looper.loop();
     }
 
@@ -171,7 +171,7 @@ public final class ClipboardBridge {
         Binder token = new Binder();
         Class<?> manager = Class.forName("android.app.IActivityManager");
         Object holder = manager.getMethod("getContentProviderExternal", String.class, int.class, IBinder.class, String.class)
-                .invoke(activityManager, uri.getAuthority(), 0, token, "Uni copied clipboard image");
+                .invoke(activityManager, uri.getAuthority(), 0, token, "WinClipSync copied clipboard image");
         if (holder == null) throw new IllegalStateException("Image provider unavailable");
         try {
             Object provider = holder.getClass().getField("provider").get(holder);

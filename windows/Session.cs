@@ -1,13 +1,16 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.IO;
+using System.Text;
+using System.Web.Script.Serialization;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace Uni {
+namespace WinClipSync {
     public enum Link { Wifi, Bluetooth }
 
     public sealed class Session : IDisposable {
@@ -20,11 +23,12 @@ namespace Uni {
         readonly object writeLock = new object();
         readonly BlockingCollection<Frame> queue = new BlockingCollection<Frame>(1);
         readonly ConcurrentDictionary<string, TaskCompletionSource<int>> acknowledgements = new ConcurrentDictionary<string, TaskCompletionSource<int>>();
+        readonly ConcurrentDictionary<string, TaskCompletionSource<Dictionary<string, object>>> controls = new ConcurrentDictionary<string, TaskCompletionSource<Dictionary<string, object>>>();
         public volatile bool Alive = true;
 
         public Session(string device, Link link, SslStream stream, Socket socket, Func<bool> allowed, Action<Frame> retry) {
             Device = device; Link = link; Stream = stream; this.socket = socket; this.allowed = allowed; this.retry = retry;
-            var worker = new Thread(SendLoop) { IsBackground = true, Name = "uni-send" };
+            var worker = new Thread(SendLoop) { IsBackground = true, Name = "winclipsync-send" };
             worker.Start();
         }
 
@@ -71,6 +75,40 @@ namespace Uni {
             completion.TrySetResult(result);
         }
 
+        // Sends one peer-pairing message and waits for the Android device's reply with the same request ID.
+        public Dictionary<string, object> Control(Dictionary<string, object> message, int timeout) {
+            string request = (string)message["request"];
+            var reply = new TaskCompletionSource<Dictionary<string, object>>();
+            if (!Alive || !controls.TryAdd(request, reply)) throw new IOException("Android connection unavailable");
+            try {
+                byte[] body = Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(message));
+                if (body.Length > Frame.MaxControl) throw new InvalidDataException("Setup message too large");
+                using (var packet = new MemoryStream()) {
+                    Frame.Number(packet, Frame.Peer); Frame.Number(packet, body.Length); packet.Write(body, 0, body.Length);
+                    using (var deadline = new Timer(delegate { Dispose(); }, null, 15000, Timeout.Infinite))
+                        lock (writeLock) { Stream.Write(packet.GetBuffer(), 0, (int)packet.Length); Stream.Flush(); }
+                }
+                if (!reply.Task.Wait(timeout)) throw new IOException("An Android device did not answer. Keep WinClipSync open on both and try again.");
+                return reply.Task.Result;
+            } catch (AggregateException) {
+                throw new IOException("An Android device disconnected during setup. Try again.");
+            } finally { TaskCompletionSource<Dictionary<string, object>> removed; controls.TryRemove(request, out removed); }
+        }
+
+        public void ReadControl() {
+            int length = Frame.Int32(Stream);
+            if (length <= 0 || length > Frame.MaxControl) throw new InvalidDataException("Invalid setup message");
+            byte[] body = Frame.Read(Stream, length);
+            Dictionary<string, object> message;
+            try { message = new JavaScriptSerializer { MaxJsonLength = Frame.MaxControl, RecursionLimit = 8 }.Deserialize<Dictionary<string, object>>(new UTF8Encoding(false, true).GetString(body)); }
+            catch (ArgumentException) { throw new InvalidDataException("Invalid setup message"); }
+            catch (InvalidOperationException) { throw new InvalidDataException("Invalid setup message"); }
+            object request;
+            TaskCompletionSource<Dictionary<string, object>> waiting;
+            // A late reply after a timeout is ignored rather than closing the link.
+            if (message != null && message.TryGetValue("request", out request) && request is string && controls.TryGetValue((string)request, out waiting)) waiting.TrySetResult(message);
+        }
+
         public void Ack(Frame frame, bool applied) {
             lock (writeLock) frame.Acknowledge(Stream, applied);
         }
@@ -95,6 +133,7 @@ namespace Uni {
             Alive = false;
             queue.CompleteAdding();
             foreach (var waiting in acknowledgements.Values) waiting.TrySetException(new IOException("Connection closed"));
+            foreach (var waiting in controls.Values) waiting.TrySetException(new IOException("Connection closed"));
             try { socket.Close(); } catch (ObjectDisposedException) { }
         }
     }

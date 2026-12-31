@@ -1,4 +1,4 @@
-package com.uniecosystem;
+package com.winclipsync;
 
 import android.Manifest;
 import android.app.KeyguardManager;
@@ -329,7 +329,7 @@ final class AndroidPeers implements Closeable {
                         authenticate(socket, true);
                     } } catch (Exception ignored) { }
                     finally { close(active); synchronized (gate) { if (wifiServer == active) wifiServer = null; } }
-                }, "uni-peer-wifi").start();
+                }, "winclipsync-peer-wifi").start();
         } catch (Exception failure) { close(listener); if (running) status.accept("Android peer Wi-Fi listener unavailable"); }
         finally { synchronized (gate) { wifiStarting = false; } }
     }
@@ -340,7 +340,7 @@ final class AndroidPeers implements Closeable {
         try {
                 BluetoothAdapter adapter = adapter();
                 if (adapter == null) return;
-                listener = adapter.listenUsingRfcommWithServiceRecord("Uni Android", BLUETOOTH);
+                listener = adapter.listenUsingRfcommWithServiceRecord("WinClipSync Android", BLUETOOTH);
                 final BluetoothServerSocket active = listener;
                 boolean accepted;
                 synchronized (gate) { accepted = running && !paused; if (accepted) bluetoothServer = active; }
@@ -349,7 +349,7 @@ final class AndroidPeers implements Closeable {
                     try { while (running) { BluetoothSocket socket = active.accept(); if (paused) close(socket); else authenticate(socket, false); } }
                     catch (Exception ignored) { }
                     finally { close(active); synchronized (gate) { if (bluetoothServer == active) bluetoothServer = null; } }
-                }, "uni-peer-bluetooth").start();
+                }, "winclipsync-peer-bluetooth").start();
         } catch (Exception failure) { close(listener); if (running) status.accept("Android peer Bluetooth unavailable"); }
         finally { synchronized (gate) { bluetoothStarting = false; } }
     }
@@ -382,7 +382,7 @@ final class AndroidPeers implements Closeable {
                 close(socket); untrack(socket);
             }
             finally { if (deadline != null) deadline.cancel(false); authentication.release(); }
-        }, "uni-peer-auth").start();
+        }, "winclipsync-peer-auth").start();
     }
 
     private void attach(SecureChannel channel, Closeable transport, boolean wifiLink) throws IOException {
@@ -453,7 +453,7 @@ final class AndroidPeers implements Closeable {
             public void onUnregistrationFailed(NsdServiceInfo service, int error) { }
         };
         synchronized (gate) { if (registration != null || wifiServer == null || !running || paused) return; registration = listener; }
-        NsdServiceInfo info = new NsdServiceInfo(); info.setServiceName("Uni-" + ownId); info.setServiceType(SERVICE); info.setPort(PORT);
+        NsdServiceInfo info = new NsdServiceInfo(); info.setServiceName("WinClipSync-" + ownId); info.setServiceType(SERVICE); info.setPort(PORT);
         try { manager.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener); }
         catch (Exception failure) { synchronized (gate) { if (registration == listener) registration = null; } }
     }
@@ -475,7 +475,7 @@ final class AndroidPeers implements Closeable {
             public void onServiceLost(NsdServiceInfo service) { }
             public void onServiceFound(NsdServiceInfo service) {
                 String name = service.getServiceName();
-                if (name == null || !name.matches("Uni-" + peer.optString("id") + "(?: \\([0-9]{1,5}\\))?")) return;
+                if (name == null || !name.matches("WinClipSync-" + peer.optString("id") + "(?: \\([0-9]{1,5}\\))?")) return;
                 NsdManager.ResolveListener resolver = new NsdManager.ResolveListener() {
                     public void onResolveFailed(NsdServiceInfo info, int error) { resolved(this); }
                     public void onServiceResolved(NsdServiceInfo info) {

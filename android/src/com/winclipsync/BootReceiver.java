@@ -1,4 +1,4 @@
-package com.uniecosystem;
+package com.winclipsync;
 
 import android.content.BroadcastReceiver;
 import android.content.Context;

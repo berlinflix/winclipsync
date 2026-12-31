@@ -1,4 +1,4 @@
-package com.uniecosystem;
+package com.winclipsync;
 
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -25,7 +25,7 @@ final class Settings {
         return remaining > 0 && remaining <= 60000 ? pairUntil : 0;
     }
     static SharedPreferences prefs(Context context) {
-        return context.getSharedPreferences("uni", Context.MODE_PRIVATE);
+        return context.getSharedPreferences("winclipsync", Context.MODE_PRIVATE);
     }
 
     static Uri screenshotFolder(Context context) {
@@ -37,13 +37,13 @@ final class Settings {
     static SecretKey key() throws Exception {
         KeyStore store = KeyStore.getInstance("AndroidKeyStore");
         store.load(null);
-        if (!store.containsAlias("uni.settings")) {
+        if (!store.containsAlias("winclipsync.settings")) {
             KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
-            generator.init(new KeyGenParameterSpec.Builder("uni.settings", KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+            generator.init(new KeyGenParameterSpec.Builder("winclipsync.settings", KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
                     .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());
             generator.generateKey();
         }
-        return (SecretKey) store.getKey("uni.settings", null);
+        return (SecretKey) store.getKey("winclipsync.settings", null);
     }
 
     private static JSONObject read(Context context, String name, String[] fields) throws Exception {

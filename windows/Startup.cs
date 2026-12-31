@@ -3,7 +3,7 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-namespace Uni {
+namespace WinClipSync {
     public static class Startup {
         static object Open(string path) {
             object shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true));
@@ -25,7 +25,7 @@ namespace Uni {
         public static void SetEnabled(string path, string executable, bool enabled) {
             if (!Path.IsPathRooted(path)) throw new IOException("Windows user startup folder is unavailable.");
             if (!enabled) { File.Delete(path); return; }
-            if (!Path.IsPathRooted(executable) || !File.Exists(executable)) throw new IOException("Uni executable is missing.");
+            if (!Path.IsPathRooted(executable) || !File.Exists(executable)) throw new IOException("WinClipSync executable is missing.");
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             object shortcut = Open(path);
             try {

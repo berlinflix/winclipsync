@@ -1,4 +1,4 @@
-package com.uniecosystem;
+package com.winclipsync;
 
 import android.content.ContentProvider;
 import android.content.ContentValues;
@@ -34,18 +34,6 @@ public final class BridgeProvider extends ContentProvider {
             result.putInt("result", argument.equals(setupRequest) ? setupResult : -1);
             return result;
         }
-        if ("peerIdentity".equals(method) && argument == null) {
-            if (Settings.setupWindow() == 0) throw new SecurityException("Allow USB setup first");
-            try {
-                JSONObject pc = Settings.load(getContext());
-                if (pc == null) throw new IllegalStateException("Pair this PC first");
-                JSONObject identity = new JSONObject().put("id", PeerIdentity.id()).put("pin", PeerIdentity.pin())
-                        .put("hosts", PeerIdentity.localHosts(getContext())).put("pcId", pc.getString("id")).put("pcPin", pc.getString("pin"));
-                Bundle result = new Bundle();
-                result.putString("identity", Base64.encodeToString(identity.toString().getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP));
-                return result;
-            } catch (Exception failure) { throw new IllegalStateException("Android identity unavailable"); }
-        }
         if ("status".equals(method) && argument == null) {
             Bundle result = new Bundle();
             result.putBoolean("active", service != null);
@@ -62,7 +50,7 @@ public final class BridgeProvider extends ContentProvider {
     }
     @Override public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
         if (Binder.getCallingUid() != 2000 || !"w".equals(mode)) throw new SecurityException("ADB shell only");
-        if ("/pc-setup".equals(uri.getPath()) || "/peer-setup".equals(uri.getPath())) return openSetup("/peer-setup".equals(uri.getPath()));
+        if ("/pc-setup".equals(uri.getPath())) return openSetup();
         if (!"/events".equals(uri.getPath())) throw new SecurityException("Invalid clipboard request");
         SyncService service = SyncService.active;
         if (service == null) throw new FileNotFoundException("Enable background sync first");
@@ -72,7 +60,7 @@ public final class BridgeProvider extends ContentProvider {
             return pipe[1];
         } catch (Exception failure) { throw new FileNotFoundException("Clipboard bridge unavailable"); }
     }
-    private synchronized ParcelFileDescriptor openSetup(boolean peer) throws FileNotFoundException {
+    private synchronized ParcelFileDescriptor openSetup() throws FileNotFoundException {
         long window = Settings.setupWindow();
         if (window == 0 || setupBusy) throw new FileNotFoundException("USB setup is unavailable; allow setup again");
         setupBusy = true;
@@ -82,7 +70,7 @@ public final class BridgeProvider extends ContentProvider {
         try {
             pipe = ParcelFileDescriptor.createReliablePipe();
             ParcelFileDescriptor input = pipe[0];
-            new Thread(() -> readSetup(input, peer, window), "uni-usb-setup").start();
+            new Thread(() -> readSetup(input, window), "winclipsync-usb-setup").start();
             return pipe[1];
         } catch (Exception failure) {
             setupBusy = false;
@@ -90,7 +78,7 @@ public final class BridgeProvider extends ContentProvider {
             throw new FileNotFoundException("USB setup pipe unavailable");
         }
     }
-    private void readSetup(ParcelFileDescriptor pipe, boolean peer, long window) {
+    private void readSetup(ParcelFileDescriptor pipe, long window) {
         try (java.io.InputStream input = new ParcelFileDescriptor.AutoCloseInputStream(pipe)) {
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             byte[] buffer = new byte[1024];
@@ -114,14 +102,11 @@ public final class BridgeProvider extends ContentProvider {
             if (!request.matches("[a-f0-9]{32}")) throw new IllegalArgumentException("Invalid setup request");
             setupResult = -1;
             setupRequest = request;
-            Settings.commitSetup(getContext(), envelope, peer, window);
+            Settings.commitSetup(getContext(), envelope, false, window);
             new Handler(getContext().getMainLooper()).post(() -> {
                 SyncService service = SyncService.active;
-                if (peer) { if (service != null) service.reloadPeer(); }
-                else {
-                    if (service != null) service.setPaused(true);
-                    getContext().stopService(new android.content.Intent(getContext(), SyncService.class));
-                }
+                if (service != null) service.setPaused(true);
+                getContext().stopService(new android.content.Intent(getContext(), SyncService.class));
             });
             setupResult = 1;
         } catch (Exception failure) { setupResult = 0; }

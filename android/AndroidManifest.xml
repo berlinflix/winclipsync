@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.uniecosystem" android:versionCode="5" android:versionName="0.5">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.winclipsync" android:versionCode="6" android:versionName="0.6">
     <uses-sdk android:minSdkVersion="34" android:targetSdkVersion="36" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -11,7 +11,7 @@
     <queries>
         <provider android:authorities="com.android.externalstorage.documents" />
     </queries>
-    <application android:label="Uni" android:icon="@drawable/icon" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:allowBackup="false" android:usesCleartextTraffic="false" android:supportsRtl="true" android:debuggable="false">
+    <application android:label="WinClipSync" android:icon="@drawable/icon" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:allowBackup="false" android:usesCleartextTraffic="false" android:supportsRtl="true" android:debuggable="false">
         <activity android:name=".SetupActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -25,7 +25,7 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
-        <provider android:name=".BridgeProvider" android:authorities="com.uniecosystem.bridge" android:exported="true" android:permission="android.permission.DUMP" />
-        <provider android:name=".ClipboardImages" android:authorities="com.uniecosystem.images" android:exported="false" android:grantUriPermissions="true" />
+        <provider android:name=".BridgeProvider" android:authorities="com.winclipsync.bridge" android:exported="true" android:permission="android.permission.DUMP" />
+        <provider android:name=".ClipboardImages" android:authorities="com.winclipsync.images" android:exported="false" android:grantUriPermissions="true" />
     </application>
 </manifest>

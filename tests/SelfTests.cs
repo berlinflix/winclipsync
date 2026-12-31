@@ -9,9 +9,9 @@ using System.Security.Authentication;
 using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
-using Uni;
+using WinClipSync;
 
-namespace Uni {
+namespace WinClipSync {
     public static partial class SelfTests {
         sealed class CountingStream : MemoryStream {
             public int Writes;
@@ -28,20 +28,20 @@ namespace Uni {
             Directory.CreateDirectory(Path.Combine(sdk, "platform-tools"));
             File.Copy(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "AdbFixture.exe"), Path.Combine(sdk, "platform-tools", "adb.exe"));
             string previousSdk = Environment.GetEnvironmentVariable("ANDROID_HOME");
-            string previousSerial = Environment.GetEnvironmentVariable("UNI_TEST_USB_SERIAL");
+            string previousSerial = Environment.GetEnvironmentVariable("WINCLIPSYNC_TEST_USB_SERIAL");
             try {
                 Environment.SetEnvironmentVariable("ANDROID_HOME", sdk);
-                Environment.SetEnvironmentVariable("UNI_TEST_USB_SERIAL", null);
+                Environment.SetEnvironmentVariable("WINCLIPSYNC_TEST_USB_SERIAL", null);
                 Reject(delegate { Usb.SelectSerial(); });
-                Environment.SetEnvironmentVariable("UNI_TEST_USB_SERIAL", "test-usb-device");
+                Environment.SetEnvironmentVariable("WINCLIPSYNC_TEST_USB_SERIAL", "test-usb-device");
                 Assert(Usb.SelectSerial() == "test-usb-device", "USB device was not selected with wireless/emulator transports present");
                 foreach (string invalid in new[] { "unknown", "emulator-5580", "192.0.2.1:5555", "serial extra", "serial;command" }) {
-                    Environment.SetEnvironmentVariable("UNI_TEST_USB_SERIAL", invalid);
+                    Environment.SetEnvironmentVariable("WINCLIPSYNC_TEST_USB_SERIAL", invalid);
                     Reject(delegate { Usb.SelectSerial(); });
                 }
             } finally {
                 Environment.SetEnvironmentVariable("ANDROID_HOME", previousSdk);
-                Environment.SetEnvironmentVariable("UNI_TEST_USB_SERIAL", previousSerial);
+                Environment.SetEnvironmentVariable("WINCLIPSYNC_TEST_USB_SERIAL", previousSerial);
             }
             Console.WriteLine("USB selection checks passed: wireless-only/emulator inventory rejected, physical USB selected, unsafe identifiers rejected");
         }
@@ -49,28 +49,20 @@ namespace Uni {
             string[] serials = { "android-a", "android-b" };
             string[] present = { @"USB\VID_0001&PID_0001\android-a", @"USB\VID_0001&PID_0001\android-b" };
             string inventory = "android-a device transport_id:1\nandroid-b device transport_id:2\nadb-test._adb-tls-connect._tcp device transport_id:3\n";
-            var targets = Usb.SelectPeerTargets(inventory, present, serials);
+            var targets = Usb.SelectUsbTargets(inventory, present, serials);
             Assert(targets.Length == 2 && targets[0].Transport == 1 && targets[1].Transport == 2, "Setup selected the wrong USB transports");
-            Reject(delegate { Usb.SelectPeerTargets(inventory, new[] { present[0] }, serials); });
             var helperTargets = Usb.SelectUsbTargets(inventory, new[] { present[0] }, serials);
             Assert(helperTargets.Length == 1 && helperTargets[0].Transport == 1, "Helper restart did not select the one present phone");
-            Reject(delegate { Usb.SelectPeerTargets(inventory.Replace("transport_id:2", "transport_id:1"), present, serials); });
-            Reject(delegate { Usb.SelectPeerTargets(inventory.Replace("android-b device", "android-b unauthorized"), present, serials); });
+            Reject(delegate { Usb.SelectUsbTargets(inventory.Replace("transport_id:2", "transport_id:1"), present, serials); });
             string nonce = new string('a', 32);
             Assert(Usb.ParseSetupResult("Result: Bundle[{request=" + nonce + ", result=1}]", nonce) == 1, "Setup acknowledgement not recognized");
             Reject(delegate { Usb.ParseSetupResult("Result: Bundle[{request=" + nonce + ", result=1}]", new string('b', 32)); });
-            string pin = new string('c', 64);
-            string pcPin = new string('d', 64);
-            var identity = new Dictionary<string, object> { { "id", pin.Substring(0, 32) }, { "pin", pin }, { "hosts", "192.168.1.5" }, { "pcId", nonce }, { "pcPin", pcPin } };
-            string reply = "Result: Bundle[{identity=" + Convert.ToBase64String(Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(identity))) + "}]";
-            Assert(Usb.ParsePeerIdentity(reply, nonce, pcPin).Pin == pin, "Correct Android peer identity was rejected");
-            Reject(delegate { Usb.ParsePeerIdentity(reply, nonce, pin); });
             Reject(delegate { Usb.ValidatePeerHosts("192.168.1.5,127.0.0.1"); });
-            Console.WriteLine("Peer setup checks passed for physical USB, exact PC trust, request correlation and bounded hints");
+            Console.WriteLine("Setup checks passed for physical USB, request correlation and bounded address hints");
         }
         static void CheckStartup(string directory) {
-            string application = Path.Combine(directory, "app folder", "Uni.exe");
-            string shortcut = Path.Combine(directory, "startup", "Uni.lnk");
+            string application = Path.Combine(directory, "app folder", "WinClipSync.exe");
+            string shortcut = Path.Combine(directory, "startup", "WinClipSync.lnk");
             string marker = Path.Combine(directory, "startup-working-directory.txt");
             Directory.CreateDirectory(Path.GetDirectoryName(application));
             File.Copy(typeof(SelfTests).Assembly.Location, application);
@@ -80,16 +72,16 @@ namespace Uni {
             Startup.SetEnabled(shortcut, application, true);
             Assert(Startup.Enabled(shortcut, application), "Saved startup shortcut was not recognized");
             Assert(!Startup.Enabled(shortcut, application + ".other"), "Startup shortcut accepted another executable");
-            string previousMarker = Environment.GetEnvironmentVariable("UNI_TEST_STARTUP_MARKER");
+            string previousMarker = Environment.GetEnvironmentVariable("WINCLIPSYNC_TEST_STARTUP_MARKER");
             try {
-                Environment.SetEnvironmentVariable("UNI_TEST_STARTUP_MARKER", marker);
+                Environment.SetEnvironmentVariable("WINCLIPSYNC_TEST_STARTUP_MARKER", marker);
                 using (var child = Process.Start(new ProcessStartInfo(shortcut) { UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden, WorkingDirectory = directory })) {
                     Assert(child != null, "Windows did not launch the startup shortcut");
                     if (!child.WaitForExit(10000)) { child.Kill(); throw new IOException("Startup shortcut launch timed out"); }
                     Assert(child.ExitCode == 0, "Startup shortcut fixture failed");
                 }
                 Assert(File.Exists(marker) && File.ReadAllText(marker) == Path.GetDirectoryName(application), "Startup shortcut did not launch the executable with its working folder and no arguments");
-            } finally { Environment.SetEnvironmentVariable("UNI_TEST_STARTUP_MARKER", previousMarker); }
+            } finally { Environment.SetEnvironmentVariable("WINCLIPSYNC_TEST_STARTUP_MARKER", previousMarker); }
             Startup.SetEnabled(shortcut, application, false);
             Assert(!File.Exists(shortcut) && !Startup.Enabled(shortcut, application), "Disabling startup left its shortcut behind");
             Startup.SetEnabled(shortcut, application, false);
@@ -97,7 +89,7 @@ namespace Uni {
         }
         static void CheckIcon() {
             string root = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"..\.."));
-            using (var actual = System.Drawing.Icon.ExtractAssociatedIcon(Path.Combine(root, @"dist\Uni.exe"))) {
+            using (var actual = System.Drawing.Icon.ExtractAssociatedIcon(Path.Combine(root, @"dist\WinClipSync.exe"))) {
                 Assert(actual != null, "Windows executable has no icon");
                 using (var actualPixels = actual.ToBitmap())
                 using (var expectedPixels = new System.Drawing.Bitmap(Path.Combine(root, ".build", "logo-" + actual.Width + ".png"))) {
@@ -130,7 +122,7 @@ namespace Uni {
                 return certificate != null && State.Equal(certificate.GetRawCertData(), state.Certificate.RawData);
             });
             tls.ReadTimeout = 5000;
-            try { tls.AuthenticateAsClient("Uni", null, legacy ? SslProtocols.Tls12 : (SslProtocols)12288, false); }
+            try { tls.AuthenticateAsClient("WinClipSync", null, legacy ? SslProtocols.Tls12 : (SslProtocols)12288, false); }
             catch { tls.Dispose(); socket.Dispose(); throw; }
             Number(tls, Frame.Magic);
             byte[] id = Encoding.ASCII.GetBytes(device.Id); tls.Write(id, 0, id.Length);
@@ -141,7 +133,7 @@ namespace Uni {
         [STAThread] public static int Main(string[] arguments) {
             try {
                 if (arguments.Length == 0) {
-                    string marker = Environment.GetEnvironmentVariable("UNI_TEST_STARTUP_MARKER");
+                    string marker = Environment.GetEnvironmentVariable("WINCLIPSYNC_TEST_STARTUP_MARKER");
                     if (String.IsNullOrEmpty(marker)) throw new IOException("Self-tests require a test directory.");
                     File.WriteAllText(marker, Environment.CurrentDirectory);
                     return 0;
@@ -159,13 +151,6 @@ namespace Uni {
                     Console.WriteLine("Clipboard helper start requested");
                     return 0;
                 }
-                if (arguments[0] == "--pair-android-hardware") {
-                    var local = new State(State.Folder);
-                    try { Usb.PairAndroidPeers(local); }
-                    finally { local.Certificate.Dispose(); }
-                    Console.WriteLine("Direct Android pairing saved securely");
-                    return 0;
-                }
                 string directory = Path.GetFullPath(arguments[0]);
                 CheckUsbSelection(directory);
                 CheckPeerSetup();
@@ -174,6 +159,7 @@ namespace Uni {
                 CheckAndroidHub(directory);
                 CheckBluetoothRetry(directory, false);
                 CheckBluetoothRetry(directory, true);
+                CheckPeerPairing(directory);
                 CheckPortReleased(directory);
                 var state = new State(directory);
                 var device = new Device { Id = Guid.NewGuid().ToString("N"), Secret = Convert.ToBase64String(State.Random(32)), Serial = "self-test" };
@@ -189,11 +175,11 @@ namespace Uni {
                 var migrated = new State(directory);
                 Assert(migrated.Pin == state.Pin && migrated.Authorized(device.Id, Convert.FromBase64String(device.Secret)), "Removing obsolete configuration reset device trust");
                 migrated.Certificate.Dispose();
-                Usb.VerifyDigest(ApkIdentity.Sha256 + "  /data/app/uni/base.apk\n");
-                Usb.VerifyDigest(ApkIdentity.Sha256.ToUpperInvariant() + "  /data/app/uni/base.apk\n");
-                Reject(delegate { Usb.VerifyDigest(new string('0', 64) + "  /data/app/uni/base.apk"); });
+                Usb.VerifyDigest(ApkIdentity.Sha256 + "  /data/app/winclipsync/base.apk\n");
+                Usb.VerifyDigest(ApkIdentity.Sha256.ToUpperInvariant() + "  /data/app/winclipsync/base.apk\n");
+                Reject(delegate { Usb.VerifyDigest(new string('0', 64) + "  /data/app/winclipsync/base.apk"); });
                 Reject(delegate { Usb.VerifyDigest("missing digest"); });
-                Reject(delegate { Usb.VerifyDigest(ApkIdentity.Sha256 + "  /data/app/uni/base.apk\nextra output"); });
+                Reject(delegate { Usb.VerifyDigest(ApkIdentity.Sha256 + "  /data/app/winclipsync/base.apk\nextra output"); });
                 Frame batched = Frame.New(1, Encoding.UTF8.GetBytes("batch test"));
                 using (var writes = new CountingStream()) {
                     batched.Write(writes);
@@ -256,7 +242,7 @@ namespace Uni {
                     if (android && delivered >= 1) {
                         if (frame.Kind == 1) {
                             Assert(!androidText || !androidResumed && File.Exists(Path.Combine(directory, "android-resume-allowed.ok")), "Android text echoed or duplicated");
-                            Assert(Frame.Text(frame.Bytes) == "Uni Android background test नमस्ते 🌍", "Android text changed");
+                            Assert(Frame.Text(frame.Bytes) == "WinClipSync Android background test नमस्ते 🌍", "Android text changed");
                             if (androidText) androidResumed = true;
                             androidText = true;
                         }
@@ -315,17 +301,17 @@ namespace Uni {
                         while (!File.Exists(Path.Combine(directory, "android-verified.ok")) && DateTime.UtcNow < end) {
                             int count = Interlocked.CompareExchange(ref delivered, 0, 0);
                             if (count >= 2 && !sentStale) {
-                                Frame stale = Frame.New(1, Encoding.UTF8.GetBytes("Uni stale test")); stale.Remaining = 60000;
+                                Frame stale = Frame.New(1, Encoding.UTF8.GetBytes("WinClipSync stale test")); stale.Remaining = 60000;
                                 receiver.Broadcast(stale); sentStale = true;
                                 File.WriteAllText(Path.Combine(directory, "android-stale-sent.ok"), "sent");
                             }
                             if (count >= 2 && !sentText && File.Exists(Path.Combine(directory, "android-stale-verified.ok"))) {
-                                receiver.Broadcast(Frame.New(1, Encoding.UTF8.GetBytes("Uni PC to Android test"))); sentText = true;
+                                receiver.Broadcast(Frame.New(1, Encoding.UTF8.GetBytes("WinClipSync PC to Android test"))); sentText = true;
                                 File.WriteAllText(Path.Combine(directory, "android-fresh-sent.ok"), "sent");
                             }
                             if (count >= 3 && !sentImage) { receiver.Broadcast(Frame.New(2, androidImage)); sentImage = true; }
                             if (!sentPaused && File.Exists(Path.Combine(directory, "android-paused.ok"))) {
-                                receiver.Broadcast(Frame.New(1, Encoding.UTF8.GetBytes("Uni paused PC test"))); sentPaused = true;
+                                receiver.Broadcast(Frame.New(1, Encoding.UTF8.GetBytes("WinClipSync paused PC test"))); sentPaused = true;
                                 File.WriteAllText(Path.Combine(directory, "android-paused-sent.ok"), "sent");
                             }
                             if (screenshots && count >= 4 && !sentScreenshotBaseline && File.Exists(Path.Combine(directory, "android-screenshot-baseline.ok"))) {

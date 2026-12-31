@@ -7,7 +7,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
 
-namespace Uni {
+namespace WinClipSync {
     public sealed class ClipboardWatch : Control {
         [DllImport("user32.dll")] static extern bool AddClipboardFormatListener(IntPtr window);
         [DllImport("user32.dll")] static extern bool RemoveClipboardFormatListener(IntPtr window);
@@ -45,7 +45,7 @@ namespace Uni {
             if (receiver.Paused || receiver.Locked || sequence != Program.GetClipboardSequenceNumber()) return;
             try {
                 IDataObject data = Clipboard.GetDataObject();
-                if (data == null || data.GetDataPresent("UniOrigin") || data.GetDataPresent("ExcludeClipboardContentFromMonitorProcessing") || ZeroMarker(data, "CanUploadToCloudClipboard") || ZeroMarker(data, "CanIncludeInClipboardHistory")) return;
+                if (data == null || data.GetDataPresent("WinClipSyncOrigin") || data.GetDataPresent("ExcludeClipboardContentFromMonitorProcessing") || ZeroMarker(data, "CanUploadToCloudClipboard") || ZeroMarker(data, "CanIncludeInClipboardHistory")) return;
                 uint process;
                 GetWindowThreadProcessId(GetClipboardOwner(), out process);
                 if (process != 0) {

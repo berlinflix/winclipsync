@@ -10,7 +10,7 @@ using System.Text;
 using System.Threading;
 using System.Linq;
 
-namespace Uni {
+namespace WinClipSync {
     public sealed class Receiver : IDisposable {
         readonly State state;
         readonly Func<Frame, long, uint, bool> publish;
@@ -56,6 +56,53 @@ namespace Uni {
             }
         }
 
+        // Links two PC-paired Android devices over their authenticated PC sessions while both have Allow setup open.
+        public void PairAndroidPeers() {
+            Session[] targets;
+            lock (gate) targets = sessions.Where(session => session.Alive).GroupBy(session => session.Device)
+                .Select(group => group.OrderBy(session => session.Link).First()).ToArray();
+            if (targets.Length != 2) throw new IOException("Exactly two paired Android devices must be connected to this PC over Wi-Fi or Bluetooth. Open WinClipSync on both, tap Allow setup, and try again.");
+            var identities = new Dictionary<string, object>[2];
+            for (int index = 0; index < 2; index++) {
+                identities[index] = targets[index].Control(new Dictionary<string, object> { { "op", "identity" }, { "request", Guid.NewGuid().ToString("N") } }, 10000);
+                if (identities[index].ContainsKey("error")) throw new IOException("On both Android devices, open WinClipSync and tap Allow setup for 60 seconds, then try again.");
+                string pin = Field(identities[index], "pin");
+                if (pin.Length != 64 || pin.Any(c => !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f')) || Field(identities[index], "id") != pin.Substring(0, 32))
+                    throw new IOException("Invalid Android peer identity.");
+                Usb.ValidatePeerHosts(Field(identities[index], "hosts"));
+            }
+            if (Field(identities[0], "id") == Field(identities[1], "id")) throw new IOException("Two distinct Android identities are required.");
+            Device[] known = state.Devices();
+            string[] bluetooth = targets.Select(target => known.Where(device => device.Id == target.Device).Select(device => device.Bluetooth ?? "").FirstOrDefault() ?? "").ToArray();
+            for (int index = 0; index < 2; index++)
+                if (Field(identities[index], "hosts").Length == 0 && bluetooth[index].Length == 0) throw new IOException("An Android device has no usable local address or Bluetooth identity.");
+            string pcHosts = String.Join(",", Usb.LocalAddresses());
+            Usb.ValidatePeerHosts(pcHosts);
+            byte[] token = State.Random(32);
+            bool firstSaved = false;
+            try {
+                for (int index = 0; index < 2; index++) {
+                    Dictionary<string, object> other = identities[1 - index];
+                    var config = new Dictionary<string, object> { { "id", Field(other, "id") }, { "pin", Field(other, "pin") }, { "hosts", Field(other, "hosts") }, { "bluetooth", bluetooth[1 - index] }, { "secret", Convert.ToBase64String(token) } };
+                    Dictionary<string, object> reply = targets[index].Control(new Dictionary<string, object> {
+                        { "op", "setup" }, { "request", Guid.NewGuid().ToString("N") }, { "config", config }, { "pcId", targets[index].Device }, { "pcPin", state.Pin }, { "pcHosts", pcHosts } }, 10000);
+                    object result;
+                    if (!reply.TryGetValue("result", out result) || !(result is int) || (int)result != 1)
+                        throw new IOException("Android setup was declined. Tap Allow setup on both Android devices and try again within 60 seconds.");
+                    firstSaved = true;
+                }
+            } catch (IOException) {
+                if (firstSaved) throw new IOException("One Android device saved the link, but the other did not confirm. Tap Allow setup on both and try again; PC pairing is unchanged.");
+                throw;
+            } finally { Array.Clear(token, 0, token.Length); }
+        }
+
+        static string Field(Dictionary<string, object> message, string name) {
+            object value;
+            if (!message.TryGetValue(name, out value) || !(value is string)) throw new IOException("Invalid Android peer identity.");
+            return (string)value;
+        }
+
         public Receiver(State state, Func<Frame, long, uint, bool> publish, Action<string> status) {
             this.state = state; this.publish = publish; this.status = status;
         }
@@ -63,14 +110,14 @@ namespace Uni {
         [System.Runtime.InteropServices.DllImport("kernel32.dll")]
         static extern bool SetHandleInformation(IntPtr handle, int mask, int flags);
 
-        // adb's background server inherits Uni's handles and outlives it, so keep sockets out of child processes.
+        // adb's background server inherits WinClipSync's handles and outlives it, so keep sockets out of child processes.
         static Socket Private(Socket socket) { SetHandleInformation(socket.Handle, 1, 0); return socket; }
 
         public void Start(IPAddress address, int port) {
             listener = Private(new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp));
             listener.Bind(new IPEndPoint(address, port));
             listener.Listen(8);
-            var thread = new Thread(Accept) { IsBackground = true, Name = "uni-wifi" };
+            var thread = new Thread(Accept) { IsBackground = true, Name = "winclipsync-wifi" };
             thread.Start();
             RefreshBluetooth();
         }
@@ -118,7 +165,7 @@ namespace Uni {
                                         try { socket.Connect(endpoint); }
                                         catch (SocketException failure) {
                                             if (failure.SocketErrorCode != SocketError.AccessDenied) throw;
-                                            status("Bluetooth authentication failed; check system pairing and restart Uni");
+                                            status("Bluetooth authentication failed; check system pairing and restart WinClipSync");
                                             break;
                                         }
                                         timeout.Change(Timeout.Infinite, Timeout.Infinite);
@@ -135,7 +182,7 @@ namespace Uni {
                         retryDelay = Math.Min(retryDelay * 2, 60000);
                     }
                     lock (gate) bluetoothWorkers.Remove(device.Id);
-                }) { IsBackground = true, Name = "uni-bluetooth" };
+                }) { IsBackground = true, Name = "winclipsync-bluetooth" };
                 thread.Start();
             }
         }
@@ -169,6 +216,7 @@ namespace Uni {
                         while (running && state.Authorized(deviceId, secret)) {
                             int marker = Frame.Int32(tls);
                             if (marker == Frame.Ack) { session.ReadAck(); continue; }
+                            if (marker == Frame.Peer) { session.ReadControl(); continue; }
                             if (marker != Frame.Magic) throw new InvalidDataException("Invalid protocol");
                             Frame frame;
                             using (var headerDeadline = new Timer(delegate { try { socket.Close(); } catch (ObjectDisposedException) { } }, null, 15000, Timeout.Infinite))

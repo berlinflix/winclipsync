@@ -6,8 +6,12 @@ using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
+using System.Collections.Generic;
+using System.Linq;
+using System.Web.Script.Serialization;
 
-namespace Uni {
+namespace WinClipSync {
     public static partial class SelfTests {
         static byte[] AndroidCopy(SslStream source, int kind, byte[] bytes) {
             byte[] id = State.Random(16);
@@ -140,14 +144,14 @@ namespace Uni {
                         Assert(wifi.ReadByte() == 1 && radio.ReadByte() == 1 && linked.Wait(5000), "Retry test links were not registered");
                         Assert(Frame.Int32(radio) == Frame.Hosts, "Bluetooth link did not receive address hints");
                         Frame.Read(radio, radio.ReadByte() * 4);
-                        Frame copy = Frame.New(1, Encoding.UTF8.GetBytes("Uni Bluetooth retry"));
+                        Frame copy = Frame.New(1, Encoding.UTF8.GetBytes("WinClipSync Bluetooth retry"));
                         var elapsed = System.Diagnostics.Stopwatch.StartNew();
                         receiver.Broadcast(copy);
                         Assert(Frame.Header(wifi).Id == copy.Id, "Copy did not prefer the Wi-Fi link");
                         // The phone has left Wi-Fi, so that copy is never acknowledged.
                         if (newerCopy) {
                             // A second copy waits behind the stuck one; only this newer copy may go out over Bluetooth.
-                            copy = Frame.New(1, Encoding.UTF8.GetBytes("Uni Bluetooth retry, newer copy"));
+                            copy = Frame.New(1, Encoding.UTF8.GetBytes("WinClipSync Bluetooth retry, newer copy"));
                             receiver.Broadcast(copy);
                         }
                         radio.ReadTimeout = 15000;
@@ -164,6 +168,81 @@ namespace Uni {
                 : "Bluetooth retry check passed: an unacknowledged Wi-Fi copy went out once over Bluetooth after about 10 seconds");
         }
 
+        // A simulated Android device answering the PC's peer-pairing messages the way SyncService does.
+        static Task<List<Dictionary<string, object>>> ServePeer(SslStream link, string pin, string hosts, bool windowOpen) {
+            return Task.Run(() => {
+                var seen = new List<Dictionary<string, object>>();
+                var json = new JavaScriptSerializer();
+                link.ReadTimeout = 15000;
+                while (true) {
+                    int marker;
+                    try { marker = Frame.Int32(link); } catch (IOException) { break; } catch (ObjectDisposedException) { break; }
+                    Assert(marker == Frame.Peer, "Unexpected message during peer pairing");
+                    int length = Frame.Int32(link);
+                    Assert(length > 0 && length <= Frame.MaxControl, "Peer pairing message has an invalid length");
+                    var message = json.Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(Frame.Read(link, length)));
+                    seen.Add(message);
+                    var reply = new Dictionary<string, object> { { "op", message["op"] }, { "request", message["request"] } };
+                    if (!windowOpen) reply.Add("error", "setup");
+                    else if ((string)message["op"] == "identity") { reply.Add("id", pin.Substring(0, 32)); reply.Add("pin", pin); reply.Add("hosts", hosts); }
+                    else reply.Add("result", 1);
+                    byte[] body = Encoding.UTF8.GetBytes(json.Serialize(reply));
+                    Number(link, Frame.Peer); Number(link, body.Length); link.Write(body, 0, body.Length); link.Flush();
+                    if (!windowOpen || (string)message["op"] == "setup") break;
+                }
+                return seen;
+            });
+        }
+
+        static void CheckPeerPairing(string directory) {
+            var state = new State(Path.Combine(directory, "peer-pairing"));
+            var first = new Device { Id = Guid.NewGuid().ToString("N"), Secret = Convert.ToBase64String(State.Random(32)), Serial = "peer-android-a", Bluetooth = "AA:BB:CC:DD:EE:01" };
+            var second = new Device { Id = Guid.NewGuid().ToString("N"), Secret = Convert.ToBase64String(State.Random(32)), Serial = "peer-android-b", Bluetooth = "" };
+            string firstPin = new string('a', 64), secondPin = new string('b', 64);
+            int connections = 0;
+            try {
+                using (var receiver = new Receiver(state, delegate(Frame frame, long order, uint sequence) { return true; }, delegate(string status) {
+                    if (status == "Connected securely over Wi-Fi") Interlocked.Increment(ref connections);
+                })) {
+                    receiver.Start(IPAddress.Loopback, 0);
+                    // Added after Start so no Bluetooth worker dials the made-up address.
+                    state.Add(first); state.Add(second);
+                    // One device has not opened its setup window: pairing stops and no key is sent to either device.
+                    SslStream a = Connect(state, first, receiver.Port, false), b = Connect(state, second, receiver.Port, false);
+                    try {
+                        Assert(a.ReadByte() == 1 && b.ReadByte() == 1 && SpinWait.SpinUntil(() => Volatile.Read(ref connections) == 2, 5000), "Peer pairing links were not registered");
+                        var closedA = ServePeer(a, firstPin, "192.168.1.5", false);
+                        var closedB = ServePeer(b, secondPin, "192.168.1.4", false);
+                        bool refused = false;
+                        try { receiver.PairAndroidPeers(); } catch (IOException failure) { refused = failure.Message.Contains("Allow setup"); }
+                        Assert(refused, "Peer pairing continued while a setup window was closed");
+                        a.Dispose(); b.Dispose();
+                        Assert(closedA.Wait(5000) && closedB.Wait(5000), "Simulated devices did not stop");
+                        Assert(closedA.Result.Concat(closedB.Result).All(message => (string)message["op"] == "identity"), "A pairing key was sent while a setup window was closed");
+                    } finally { a.Dispose(); b.Dispose(); }
+                    // Both windows open: each device gets the other's identity and the same fresh key, over its existing link.
+                    using (SslStream linkA = Connect(state, first, receiver.Port, false))
+                    using (SslStream linkB = Connect(state, second, receiver.Port, false)) {
+                        Assert(linkA.ReadByte() == 1 && linkB.ReadByte() == 1 && SpinWait.SpinUntil(() => Volatile.Read(ref connections) == 4, 5000), "Peer pairing links were not registered again");
+                        var servedA = ServePeer(linkA, firstPin, "192.168.1.5", true);
+                        var servedB = ServePeer(linkB, secondPin, "192.168.1.4", true);
+                        receiver.PairAndroidPeers();
+                        Assert(servedA.Wait(5000) && servedB.Wait(5000), "Simulated devices did not finish peer setup");
+                        var setupA = servedA.Result.Single(message => (string)message["op"] == "setup");
+                        var setupB = servedB.Result.Single(message => (string)message["op"] == "setup");
+                        var configA = (Dictionary<string, object>)setupA["config"];
+                        var configB = (Dictionary<string, object>)setupB["config"];
+                        Assert((string)configA["id"] == secondPin.Substring(0, 32) && (string)configA["pin"] == secondPin && (string)configA["hosts"] == "192.168.1.4" && (string)configA["bluetooth"] == "", "First device got the wrong peer identity");
+                        Assert((string)configB["id"] == firstPin.Substring(0, 32) && (string)configB["pin"] == firstPin && (string)configB["hosts"] == "192.168.1.5" && (string)configB["bluetooth"] == first.Bluetooth, "Second device got the wrong peer identity");
+                        Assert((string)configA["secret"] == (string)configB["secret"] && Convert.FromBase64String((string)configA["secret"]).Length == 32, "Devices did not get the same fresh 32-byte key");
+                        Assert((string)setupA["pcId"] == first.Id && (string)setupB["pcId"] == second.Id && (string)setupA["pcPin"] == state.Pin && (string)setupB["pcPin"] == state.Pin, "Setup did not carry this PC's pairing");
+                        Usb.ValidatePeerHosts((string)setupA["pcHosts"]);
+                    }
+                }
+            } finally { state.Certificate.Dispose(); }
+            Console.WriteLine("Peer pairing check passed: the PC links two paired devices over their encrypted links, only with both setup windows open");
+        }
+
         static void CheckPortReleased(string directory) {
             var state = new State(Path.Combine(directory, "port-release"));
             System.Diagnostics.Process child = null;
@@ -176,13 +255,13 @@ namespace Uni {
                     child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c ping -n 8 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true });
                 }
                 var probe = new TcpListener(IPAddress.Loopback, port);
-                try { probe.Start(); } catch (SocketException) { Assert(false, "A child process kept Uni's listening port open after Uni stopped"); }
+                try { probe.Start(); } catch (SocketException) { Assert(false, "A child process kept WinClipSync's listening port open after WinClipSync stopped"); }
                 finally { probe.Stop(); }
             } finally {
                 if (child != null) { if (!child.HasExited) child.Kill(); child.Dispose(); }
                 state.Certificate.Dispose();
             }
-            Console.WriteLine("Port release check passed: child processes do not inherit Uni's sockets");
+            Console.WriteLine("Port release check passed: child processes do not inherit WinClipSync's sockets");
         }
     }
 }

@@ -1,4 +1,4 @@
-package com.uniecosystem;
+package com.winclipsync;
 
 import java.util.Locale;
 import java.util.regex.Pattern;

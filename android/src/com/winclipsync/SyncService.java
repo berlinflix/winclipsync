@@ -1,4 +1,4 @@
-package com.uniecosystem;
+package com.winclipsync;
 
 import android.Manifest;
 import android.app.Notification;
@@ -152,7 +152,7 @@ public final class SyncService extends Service {
             reloadPeer();
             startScreenshots();
         } catch (Exception failure) {
-            status("Could not start; reopen Uni and check permissions");
+            status("Could not start; reopen WinClipSync and check permissions");
             stopSelf();
         }
     }
@@ -271,8 +271,8 @@ public final class SyncService extends Service {
         PendingIntent setup = PendingIntent.getActivity(this, 0, new Intent(this, SetupActivity.class), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent pause = PendingIntent.getService(this, 1, new Intent(this, SyncService.class).setAction(paused ? "resume" : "pause"), PendingIntent.FLAG_IMMUTABLE);
         String detail = paused ? "Paused; clipboard sync is off" : helperConnected ? lastStatus : "Clipboard setup required; " + lastStatus;
-        return new Notification.Builder(this, "sync").setSmallIcon(com.uniecosystem.R.drawable.notification_icon)
-                .setContentTitle("Uni").setContentText(detail).setContentIntent(setup).setOngoing(true).setOnlyAlertOnce(true)
+        return new Notification.Builder(this, "sync").setSmallIcon(com.winclipsync.R.drawable.notification_icon)
+                .setContentTitle("WinClipSync").setContentText(detail).setContentIntent(setup).setOngoing(true).setOnlyAlertOnce(true)
                 .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
                 .setShowWhen(false).addAction(new Notification.Action.Builder(null, paused ? "Resume" : "Pause", pause).build()).build();
     }
@@ -365,7 +365,7 @@ public final class SyncService extends Service {
                     socket.setSoTimeout(0);
                     wifi = channel;
                     connectAttempt = 0;
-                    channel.listen((item, version) -> receiveFromPc(item, version, "Wi-Fi"), () -> localCopyVersion, this::updateHosts, deadlines, () -> {
+                    channel.listen((item, version) -> receiveFromPc(item, version, "Wi-Fi"), () -> localCopyVersion, this::updateHosts, this::control, deadlines, () -> {
                         if (wifi == channel) { wifi = null; scheduleConnection(2); }
                     });
                     status("Connected securely to PC");
@@ -432,7 +432,7 @@ public final class SyncService extends Service {
                 if (item.kind == 1) {
                     String text = new String(item.bytes, java.nio.charset.StandardCharsets.UTF_8);
                     if (Privacy.blockedText(text)) { applied.complete(false); return; }
-                    clip = ClipData.newPlainText("Uni", text);
+                    clip = ClipData.newPlainText("WinClipSync", text);
                 } else {
                     BitmapFactory.Options bounds = new BitmapFactory.Options();
                     bounds.inJustDecodeBounds = true;
@@ -446,7 +446,7 @@ public final class SyncService extends Service {
                     if (!image.createNewFile()) throw new IllegalStateException("Image already exists");
                     staged = image;
                     try (FileOutputStream output = new FileOutputStream(image)) { output.write(item.bytes); }
-                    clip = ClipData.newUri(getContentResolver(), "Uni", Uri.parse("content://com.uniecosystem.images/" + name));
+                    clip = ClipData.newUri(getContentResolver(), "WinClipSync", Uri.parse("content://com.winclipsync.images/" + name));
                 }
                 PersistableBundle flags = new PersistableBundle();
                 flags.putBoolean(ClipboardBridge.REMOTE, true);
@@ -466,6 +466,33 @@ public final class SyncService extends Service {
         });
         try { return applied.get(5, TimeUnit.SECONDS); }
         catch (Exception failure) { applied.cancel(false); return false; }
+    }
+
+    // The paired PC links two Android devices over this authenticated channel, but only while the user's setup window is open.
+    private void control(SecureChannel channel, byte[] bytes) {
+        String op = null, request = null;
+        try {
+            JSONObject message = new JSONObject(java.nio.charset.StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT).onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                    .decode(java.nio.ByteBuffer.wrap(bytes)).toString());
+            String candidate = message.getString("request");
+            if (!candidate.matches("[a-f0-9]{32}")) return;
+            op = message.getString("op"); request = candidate;
+            JSONObject reply = new JSONObject().put("op", op).put("request", request);
+            long window = Settings.setupWindow();
+            if (window == 0) reply.put("error", "setup");
+            else if ("identity".equals(op)) reply.put("id", PeerIdentity.id()).put("pin", PeerIdentity.pin()).put("hosts", PeerIdentity.localHosts(this));
+            else if ("setup".equals(op)) {
+                Settings.commitSetup(this, message, true, window);
+                new Handler(getMainLooper()).post(this::reloadPeer);
+                reply.put("result", 1);
+            } else return;
+            channel.sendControl(reply.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (Exception failure) {
+            if (request == null) return;
+            try { channel.sendControl(new JSONObject().put("op", op).put("request", request).put("result", 0).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
+            catch (Exception ignored) { }
+        }
     }
 
     private boolean receiveFromPc(Wire.Item item, long expectedVersion, String route) {
@@ -498,7 +525,7 @@ public final class SyncService extends Service {
                         }
                     }
                 }
-        }, "uni-clipboard").start();
+        }, "winclipsync-clipboard").start();
     }
 
     private synchronized void startBluetooth() {
@@ -507,7 +534,7 @@ public final class SyncService extends Service {
         try {
             BluetoothAdapter adapter = getSystemService(BluetoothManager.class).getAdapter();
             if (adapter == null || !adapter.isEnabled()) return;
-            bluetoothServer = adapter.listenUsingRfcommWithServiceRecord("Uni", Wire.BLUETOOTH_SERVICE);
+            bluetoothServer = adapter.listenUsingRfcommWithServiceRecord("WinClipSync", Wire.BLUETOOTH_SERVICE);
             new Thread(() -> {
                 try {
                     while (running) {
@@ -519,7 +546,7 @@ public final class SyncService extends Service {
                             SecureChannel previous = bluetooth;
                             bluetooth = channel;
                             close(previous);
-                            channel.listen((item, version) -> receiveFromPc(item, version, "Bluetooth"), () -> localCopyVersion, this::updateHosts, deadlines, () -> { if (bluetooth == channel) bluetooth = null; });
+                            channel.listen((item, version) -> receiveFromPc(item, version, "Bluetooth"), () -> localCopyVersion, this::updateHosts, this::control, deadlines, () -> { if (bluetooth == channel) bluetooth = null; });
                             scheduleConnection(0);
                             if (wifi == null || !wifi.alive) status("Bluetooth fallback connected");
                             wakeSender();
@@ -528,7 +555,7 @@ public final class SyncService extends Service {
                     }
                 } catch (Exception failure) { status("Bluetooth unavailable"); }
                 finally { synchronized (SyncService.this) { close(bluetoothServer); bluetoothServer = null; } }
-            }, "uni-bluetooth").start();
+            }, "winclipsync-bluetooth").start();
         } catch (Exception failure) { status("Bluetooth unavailable"); }
     }
 

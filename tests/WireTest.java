@@ -1,5 +1,5 @@
-import com.uniecosystem.Wire;
-import com.uniecosystem.Privacy;
+import com.winclipsync.Wire;
+import com.winclipsync.Privacy;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -11,7 +11,7 @@ public final class WireTest {
         throw new AssertionError("Invalid input accepted");
     }
     public static void main(String[] arguments) throws Exception {
-        byte[] text = "Uni: नमस्ते 🌍\nhttps://example.com/α".getBytes(StandardCharsets.UTF_8);
+        byte[] text = "WinClipSync: नमस्ते 🌍\nhttps://example.com/α".getBytes(StandardCharsets.UTF_8);
         Wire.Item original = new Wire.Item(1, text, 1000);
         ByteArrayOutputStream memory = new ByteArrayOutputStream();
         Wire.write(new DataOutputStream(memory), original, 2000);
@@ -46,6 +46,17 @@ public final class WireTest {
         for (byte[] invalid : new byte[][] { { 5 }, { 1, 10, 0 }, { 1, 127, 0, 0, 1 }, { 1, 0, 0, 0, 0 }, { 1, (byte) 224, 0, 0, 1 } }) {
             reject(() -> Wire.readHosts(new DataInputStream(new ByteArrayInputStream(invalid))));
         }
+        ByteArrayOutputStream control = new ByteArrayOutputStream();
+        byte[] setup = "{\"op\":\"identity\",\"request\":\"0123456789abcdef0123456789abcdef\"}".getBytes(StandardCharsets.UTF_8);
+        Wire.writeControl(new DataOutputStream(control), setup);
+        DataInputStream controlInput = new DataInputStream(new ByteArrayInputStream(control.toByteArray()));
+        if (controlInput.readInt() != Wire.PEER || !Arrays.equals(Wire.readControl(controlInput), setup)) throw new AssertionError("Peer setup message changed");
+        reject(() -> Wire.writeControl(new DataOutputStream(new ByteArrayOutputStream()), new byte[Wire.MAX_CONTROL + 1]));
+        for (int length : new int[] { 0, -1, Wire.MAX_CONTROL + 1 }) {
+            ByteArrayOutputStream invalid = new ByteArrayOutputStream();
+            new DataOutputStream(invalid).writeInt(length);
+            reject(() -> Wire.readControl(new DataInputStream(new ByteArrayInputStream(invalid.toByteArray()))));
+        }
         for (String secret : new String[] { "password: example-secret", "123456", "https://example.com/?access_token=private", "MixedCase123!", "-----BEGIN PRIVATE KEY-----" }) {
             if (!Privacy.blockedText(secret)) throw new AssertionError("Sensitive pattern accepted");
         }
@@ -53,6 +64,6 @@ public final class WireTest {
             if (Privacy.blockedText(ordinary)) throw new AssertionError("Ordinary text blocked");
         }
         if (!Privacy.blockedSource("com.x8bit.bitwarden") || Privacy.blockedSource("com.android.chrome")) throw new AssertionError("Source filter failed");
-        System.out.println("Java wire checks passed: Unicode, limits, expiry, malformed/truncated frames");
+        System.out.println("Java wire checks passed: Unicode, limits, expiry, malformed/truncated frames, bounded peer setup messages");
     }
 }

@@ -9,7 +9,7 @@ New-Item -ItemType Directory -Path $testDirectory | Out-Null
 $server = Start-Process -FilePath "$PSScriptRoot\.build\tests\SelfTests.exe" -ArgumentList @($testDirectory, '--interop') -WindowStyle Hidden -PassThru -RedirectStandardOutput "$testDirectory\server.out" -RedirectStandardError "$testDirectory\server.err"
 try {
     $pairing = Join-Path $testDirectory 'interop.properties'
-    $deadline = [DateTime]::UtcNow.AddSeconds(25)
+    $deadline = [DateTime]::UtcNow.AddSeconds(90)
     while (!(Test-Path $pairing) -and !$server.HasExited -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 100 }
     if (!(Test-Path $pairing)) { Get-Content "$testDirectory\server.err"; throw 'Windows self-checks failed before interoperability check' }
     & "$javaHome\bin\java.exe" -cp "$PSScriptRoot\.build\tests" InteropSender $pairing

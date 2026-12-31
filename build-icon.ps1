@@ -30,7 +30,7 @@ foreach ($size in @(16,20,24,32,40,48,64,128,256,512)) {
     if ($size -eq 512) { [IO.File]::WriteAllBytes("$output\logo.png", $bytes) }
     else { $images.Add(@{ Size = $size; Bytes = $bytes }); [IO.File]::WriteAllBytes("$output\logo-$size.png", $bytes) }
 }
-$file = [IO.File]::Create("$output\Uni.ico")
+$file = [IO.File]::Create("$output\WinClipSync.ico")
 $writer = [IO.BinaryWriter]::new($file)
 try {
     $writer.Write([uint16]0); $writer.Write([uint16]1); $writer.Write([uint16]$images.Count)
@@ -43,7 +43,7 @@ try {
     }
     foreach ($image in $images) { $writer.Write([byte[]]$image.Bytes) }
 } finally { $writer.Dispose() }
-$stream = [IO.File]::OpenRead("$output\Uni.ico")
+$stream = [IO.File]::OpenRead("$output\WinClipSync.ico")
 try {
     $decoded = [Windows.Media.Imaging.IconBitmapDecoder]::new($stream, [Windows.Media.Imaging.BitmapCreateOptions]::PreservePixelFormat, [Windows.Media.Imaging.BitmapCacheOption]::OnLoad)
     if ($decoded.Frames.Count -ne $images.Count) { throw 'Missing icon size' }

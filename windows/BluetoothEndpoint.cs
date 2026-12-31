@@ -3,7 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 
-namespace Uni {
+namespace WinClipSync {
     public sealed class BluetoothEndpoint : EndPoint {
         public static readonly Guid Service = new Guid("df7ed81a-07c9-4ac6-9b74-753a242f1049");
         readonly ulong address;

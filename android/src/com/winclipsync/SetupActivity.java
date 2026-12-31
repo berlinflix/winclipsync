@@ -1,4 +1,4 @@
-package com.uniecosystem;
+package com.winclipsync;
 
 import android.Manifest;
 import android.app.Activity;
@@ -27,20 +27,20 @@ public final class SetupActivity extends Activity {
         int padding = (int) (24 * getResources().getDisplayMetrics().density);
         layout.setPadding(padding, padding, padding, padding);
         TextView title = new TextView(this);
-        title.setText("Uni");
+        title.setText("WinClipSync");
         title.setTextSize(24);
         layout.addView(title);
         TextView explanation = new TextView(this);
-        explanation.setText("For PC pairing, connect to your trusted PC over USB, allow setup below, then choose Pair USB device in the PC tray. To link two Android devices directly, connect both and choose Pair Android devices. After Android restarts, use USB recovery for background clipboard access.\n\nPause before copying private material. Unmarked secrets can still sync.");
+        explanation.setText("To pair with your PC, connect it by USB, tap Allow setup below, then choose Pair USB device in the PC tray. To link two Android devices already paired with that PC, tap Allow setup on both, then choose Pair Android devices in the PC tray; no cable is needed. After Android restarts, use USB recovery for background clipboard access.\n\nPause before copying private material. Unmarked secrets can still sync.");
         layout.addView(explanation);
         status = new TextView(this);
         status.setPadding(0, padding, 0, padding);
         layout.addView(status);
         Button pair = new Button(this);
-        pair.setText("Allow USB setup for 60 seconds");
+        pair.setText("Allow setup for 60 seconds");
         pair.setOnClickListener(view -> {
             Settings.allowSetup();
-            status.setText("Ready for USB setup on your trusted PC.");
+            status.setText("Setup allowed for 60 seconds. Finish it on your trusted PC.");
         });
         layout.addView(pair);
         Button start = new Button(this);
@@ -66,6 +66,12 @@ public final class SetupActivity extends Activity {
         layout.addView(folderNote);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(layout);
+        // Android 15+ draws apps edge to edge: keep the content clear of the status and navigation bars.
+        scroll.setOnApplyWindowInsetsListener((view, insets) -> {
+            android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            return insets;
+        });
         setContentView(scroll);
     }
 

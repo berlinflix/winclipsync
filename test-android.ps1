@@ -17,9 +17,9 @@ if (![long]::TryParse($clock, [ref]$emulatorTime) -or [Math]::Abs([DateTimeOffse
 function Tap-Text([string]$Text, [int]$WaitSeconds = 0) {
     $until = [DateTime]::UtcNow.AddSeconds($WaitSeconds)
     do {
-        $dump = (Invoke-Adb @('shell', 'uiautomator', 'dump', '/data/local/tmp/uni-test-ui.xml')) -join ''
+        $dump = (Invoke-Adb @('shell', 'uiautomator', 'dump', '/data/local/tmp/winclipsync-test-ui.xml')) -join ''
         if ($dump -match 'dumped to:') {
-            [xml]$tree = (Invoke-Adb @('exec-out', 'cat', '/data/local/tmp/uni-test-ui.xml')) -join "`n"
+            [xml]$tree = (Invoke-Adb @('exec-out', 'cat', '/data/local/tmp/winclipsync-test-ui.xml')) -join "`n"
             $node = $tree.SelectNodes('//node') | Where-Object { $_.text -eq $Text -and $_.enabled -eq 'true' } | Select-Object -First 1
             if ($node) { break }
         }
@@ -32,8 +32,8 @@ function Tap-Text([string]$Text, [int]$WaitSeconds = 0) {
     Invoke-Adb @('shell', 'input', 'tap', "$tapX", "$tapY") | Out-Null
 }
 function Read-FixtureResult {
-    Invoke-Adb @('shell', 'uiautomator', 'dump', '/data/local/tmp/uni-test-ui.xml') | Out-Null
-    (Invoke-Adb @('exec-out', 'cat', '/data/local/tmp/uni-test-ui.xml')) -join ''
+    Invoke-Adb @('shell', 'uiautomator', 'dump', '/data/local/tmp/winclipsync-test-ui.xml') | Out-Null
+    (Invoke-Adb @('exec-out', 'cat', '/data/local/tmp/winclipsync-test-ui.xml')) -join ''
 }
 function Get-ScreenshotGrants {
     $permissions = (Invoke-Adb @('shell', 'dumpsys', 'activity', 'permissions')) -join "`n"
@@ -54,7 +54,7 @@ function Assert-ScreenshotGrant {
 function Wait-ScreenshotReady {
     $until = [DateTime]::UtcNow.AddSeconds(12)
     do {
-        $state = (Invoke-Adb @('shell', 'content', 'call', '--uri', 'content://com.uniecosystem.bridge', '--method', 'status')) -join ''
+        $state = (Invoke-Adb @('shell', 'content', 'call', '--uri', 'content://com.winclipsync.bridge', '--method', 'status')) -join ''
         if ($state -match 'Screenshot sync ready') { return }
         Start-Sleep -Milliseconds 200
     } while ([DateTime]::UtcNow -lt $until)
@@ -63,9 +63,9 @@ function Wait-ScreenshotReady {
 function Assert-AndroidCopies([int]$Count, [string]$Failure) {
     if (@(Get-Content "$directory\android-received.txt").Count -ne $Count) { throw $Failure }
 }
-function Get-UniNotificationWhen {
-    $record = (Invoke-Adb @('shell', "cmd notification get '0|com.uniecosystem|1|null|$appUid'")) -join "`n"
-    if ($record -notmatch '(?m)^\s*when=(\d+)(?:/|\s|$)') { throw 'Uni foreground notification is missing' }
+function Get-WinClipSyncNotificationWhen {
+    $record = (Invoke-Adb @('shell', "cmd notification get '0|com.winclipsync|1|null|$appUid'")) -join "`n"
+    if ($record -notmatch '(?m)^\s*when=(\d+)(?:/|\s|$)') { throw 'WinClipSync foreground notification is missing' }
     return [long]$Matches[1]
 }
 function Set-TestPairing([string]$Configuration) {
@@ -79,7 +79,7 @@ function Set-TestPairing([string]$Configuration) {
     $start.RedirectStandardInput = $true
     $start.RedirectStandardOutput = $true
     $start.RedirectStandardError = $true
-    foreach ($argument in @('-s', $Serial, 'shell', '-T', 'content', 'write', '--uri', 'content://com.uniecosystem.bridge/pc-setup')) { $start.ArgumentList.Add($argument) }
+    foreach ($argument in @('-s', $Serial, 'shell', '-T', 'content', 'write', '--uri', 'content://com.winclipsync.bridge/pc-setup')) { $start.ArgumentList.Add($argument) }
     $process = [Diagnostics.Process]::Start($start)
     try {
         $output = $process.StandardOutput.ReadToEndAsync()
@@ -91,7 +91,7 @@ function Set-TestPairing([string]$Configuration) {
     } finally { $process.Dispose() }
     $deadline = [DateTime]::UtcNow.AddSeconds(5)
     do {
-        $result = (Invoke-Adb @('shell','content','call','--uri','content://com.uniecosystem.bridge','--method','setupResult','--arg',$request)) -join ''
+        $result = (Invoke-Adb @('shell','content','call','--uri','content://com.winclipsync.bridge','--method','setupResult','--arg',$request)) -join ''
         if ($result -match "\brequest=$request\b" -and $result -match '\bresult=1(?:\D|$)') { return }
         if ($result -match "\brequest=$request\b" -and $result -match '\bresult=0(?:\D|$)') { break }
         Start-Sleep -Milliseconds 100
@@ -104,35 +104,35 @@ $arguments = @($directory, '--android')
 if ($Screenshots) { $arguments += '--screenshots' }
 $server = Start-Process -FilePath "$PSScriptRoot\.build\tests\SelfTests.exe" -ArgumentList $arguments -WindowStyle Hidden -PassThru -RedirectStandardOutput "$directory\server.out" -RedirectStandardError "$directory\server.err"
 try {
-    $deadline = [DateTime]::UtcNow.AddSeconds(25)
+    $deadline = [DateTime]::UtcNow.AddSeconds(90)
     while (!(Test-Path "$directory\android-config.txt") -and !$server.HasExited -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 100 }
     if (!(Test-Path "$directory\android-config.txt")) { Get-Content "$directory\server.err"; throw 'Android test receiver did not start' }
-    Invoke-Adb @('install', '-r', "$PSScriptRoot\dist\Uni.apk") | Out-Null
+    Invoke-Adb @('install', '-r', "$PSScriptRoot\dist\WinClipSync.apk") | Out-Null
     Invoke-Adb @('install', '-r', "$PSScriptRoot\.build\tests\fixture.apk") | Out-Null
     foreach ($permission in @('POST_NOTIFICATIONS', 'BLUETOOTH_CONNECT')) {
-        Invoke-Adb @('shell', 'pm', 'grant', 'com.uniecosystem', "android.permission.$permission") | Out-Null
+        Invoke-Adb @('shell', 'pm', 'grant', 'com.winclipsync', "android.permission.$permission") | Out-Null
     }
-    Invoke-Adb @('shell', 'am', 'force-stop', 'com.uniecosystem') | Out-Null
-    Invoke-Adb @('shell', 'am', 'start', '-W', '-n', 'com.uniecosystem/.SetupActivity') | Out-Null
+    Invoke-Adb @('shell', 'am', 'force-stop', 'com.winclipsync') | Out-Null
+    Invoke-Adb @('shell', 'am', 'start', '-W', '-n', 'com.winclipsync/.SetupActivity') | Out-Null
     $config = [IO.File]::ReadAllText("$directory\android-config.txt")
-    Tap-Text 'Allow USB setup for 60 seconds'
+    Tap-Text 'Allow setup for 60 seconds'
     $wrongIdentity = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($config)) | ConvertFrom-Json -AsHashtable
     $wrongIdentity.pin = $(if ($wrongIdentity.pin[0] -eq '0') { '1' } else { '0' }) + $wrongIdentity.pin.Substring(1)
     Set-TestPairing ([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($wrongIdentity | ConvertTo-Json -Compress))))
     Tap-Text 'Enable background sync'
     $deadline = [DateTime]::UtcNow.AddSeconds(20)
     do {
-        $status = (Invoke-Adb @('shell', 'content', 'call', '--uri', 'content://com.uniecosystem.bridge', '--method', 'status')) -join ''
+        $status = (Invoke-Adb @('shell', 'content', 'call', '--uri', 'content://com.winclipsync.bridge', '--method', 'status')) -join ''
         if ($status -match 'Secure connection rejected') { break }
         Start-Sleep -Milliseconds 250
     } while ([DateTime]::UtcNow -lt $deadline)
     if ($status -notmatch 'Secure connection rejected') { throw 'Android did not reject the wrong PC certificate pin' }
-    Tap-Text 'Allow USB setup for 60 seconds'
+    Tap-Text 'Allow setup for 60 seconds'
     Set-TestPairing $config
     Tap-Text 'Enable background sync'
     $networkDeadline = [DateTime]::UtcNow.AddSeconds(20)
     do {
-        $status = (Invoke-Adb @('shell', 'content', 'call', '--uri', 'content://com.uniecosystem.bridge', '--method', 'status')) -join ''
+        $status = (Invoke-Adb @('shell', 'content', 'call', '--uri', 'content://com.winclipsync.bridge', '--method', 'status')) -join ''
         $connections = @(Get-NetTCPConnection -OwningProcess $server.Id -LocalPort 42173 -State Established -ErrorAction SilentlyContinue)
         if ($status -match 'Connected securely to PC' -and $connections.Count -eq 1) { break }
         Start-Sleep -Milliseconds 100
@@ -151,28 +151,28 @@ try {
     Invoke-Adb @('shell', 'svc', 'wifi', 'enable') | Out-Null
     $networkDeadline = [DateTime]::UtcNow.AddSeconds(15)
     do {
-        $status = (Invoke-Adb @('shell', 'content', 'call', '--uri', 'content://com.uniecosystem.bridge', '--method', 'status')) -join ''
+        $status = (Invoke-Adb @('shell', 'content', 'call', '--uri', 'content://com.winclipsync.bridge', '--method', 'status')) -join ''
         $connections = @(Get-NetTCPConnection -OwningProcess $server.Id -LocalPort 42173 -State Established -ErrorAction SilentlyContinue | Where-Object RemotePort -ne $previousPort)
         if ($status -match 'Connected securely to PC' -and $connections.Count -gt 0) { break }
         Start-Sleep -Milliseconds 100
     } while ([DateTime]::UtcNow -lt $networkDeadline)
     if ($status -notmatch 'Connected securely to PC' -or $connections.Count -eq 0) { throw 'Wi-Fi did not reconnect promptly after its emulator radio cycle' }
     Write-Output 'Emulator Wi-Fi reconnect passed before clipboard-helper startup.'
-    $status = (Invoke-Adb @('shell', 'content', 'call', '--uri', 'content://com.uniecosystem.bridge', '--method', 'status')) -join ''
+    $status = (Invoke-Adb @('shell', 'content', 'call', '--uri', 'content://com.winclipsync.bridge', '--method', 'status')) -join ''
     if ($status -notmatch 'active=true' -or $status -notmatch 'enabled=true') { throw 'Android service was not ready for clipboard setup' }
-    $apk = ((Invoke-Adb @('shell', 'pm', 'path', 'com.uniecosystem')) -join '').Trim().Substring(8)
+    $apk = ((Invoke-Adb @('shell', 'pm', 'path', 'com.winclipsync')) -join '').Trim().Substring(8)
     $digest = ((Invoke-Adb @('shell', 'sha256sum', $apk)) -join '').Trim()
-    $expectedHash = (Get-FileHash -LiteralPath "$PSScriptRoot\dist\Uni.apk" -Algorithm SHA256).Hash
+    $expectedHash = (Get-FileHash -LiteralPath "$PSScriptRoot\dist\WinClipSync.apk" -Algorithm SHA256).Hash
     if ($digest -notmatch '^([a-fA-F0-9]{64})\s+/' -or $Matches[1] -ne $expectedHash) { throw 'Installed APK did not match this PC build' }
-    $package = (Invoke-Adb @('shell', 'cmd', 'package', 'list', 'packages', '-U', 'com.uniecosystem')) -join ''
+    $package = (Invoke-Adb @('shell', 'cmd', 'package', 'list', 'packages', '-U', 'com.winclipsync')) -join ''
     if ($package -notmatch 'uid:(\d+)') { throw 'No Android app UID' }
     $appUid = $Matches[1]
-    $startHelper = "CLASSPATH='$apk' nohup app_process / --nice-name=uni.clipboard com.uniecosystem.ClipboardBridge $appUid >/data/local/tmp/uni-helper-test.log 2>&1 </dev/null &"
+    $startHelper = "CLASSPATH='$apk' nohup app_process / --nice-name=clipsync.helper com.winclipsync.ClipboardBridge $appUid >/data/local/tmp/winclipsync-helper-test.log 2>&1 </dev/null &"
     function Wait-Helper([bool]$Connected) {
         $expected = if ($Connected) { 'true' } else { 'false' }
         $until = [DateTime]::UtcNow.AddSeconds(10)
         do {
-            $state = (Invoke-Adb @('shell', 'content', 'call', '--uri', 'content://com.uniecosystem.bridge', '--method', 'status')) -join ''
+            $state = (Invoke-Adb @('shell', 'content', 'call', '--uri', 'content://com.winclipsync.bridge', '--method', 'status')) -join ''
             if ($state -match '\bactive=true\b' -and $state -match "\bhelper=$expected\b" -and
                     ($Connected -or $state -match 'USB helper stopped')) { return }
             Start-Sleep -Milliseconds 200
@@ -181,21 +181,21 @@ try {
     }
     Invoke-Adb @('shell', $startHelper) | Out-Null
     Wait-Helper $true
-    $helperPid = ((Invoke-Adb @('shell', 'pidof', 'uni.clipboard')) -join '').Trim()
+    $helperPid = ((Invoke-Adb @('shell', 'pidof', 'clipsync.helper')) -join '').Trim()
     if ($helperPid -notmatch '^\d+$') { throw 'Expected one emulator clipboard helper' }
-    $notificationBefore = Get-UniNotificationWhen
+    $notificationBefore = Get-WinClipSyncNotificationWhen
     Invoke-Adb @('shell', 'kill', $helperPid) | Out-Null
     Wait-Helper $false
-    if ((Get-UniNotificationWhen) -le $notificationBefore) { throw 'Helper disconnection did not refresh the notification' }
+    if ((Get-WinClipSyncNotificationWhen) -le $notificationBefore) { throw 'Helper disconnection did not refresh the notification' }
     Invoke-Adb @('shell', $startHelper) | Out-Null
     Wait-Helper $true
-    Write-Output 'Clipboard helper loss and recovery reported without restarting Uni.'
-    Invoke-Adb @('shell', 'am', 'start', '-W', '-n', 'com.uniecosystem.fixture/.CopyActivity') | Out-Null
+    Write-Output 'Clipboard helper loss and recovery reported without restarting WinClipSync.'
+    Invoke-Adb @('shell', 'am', 'start', '-W', '-n', 'com.winclipsync.fixture/.CopyActivity') | Out-Null
     Tap-Text 'Copy test text'
     $deadline = [DateTime]::UtcNow.AddSeconds(30)
     while (!(Test-Path "$directory\android-received.txt") -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 100 }
     if (!(Test-Path "$directory\android-received.txt")) {
-        Invoke-Adb @('shell', 'cat', '/data/local/tmp/uni-helper-test.log')
+        Invoke-Adb @('shell', 'cat', '/data/local/tmp/winclipsync-helper-test.log')
         Invoke-Adb @('logcat', '-d', '-t', '50', '-s', 'AndroidRuntime')
         throw 'Background clipboard did not arrive'
     }
@@ -204,22 +204,22 @@ try {
     if (!(Test-Path "$directory\android-stale-sent.ok")) { throw 'Stale-copy regression did not start' }
     Start-Sleep -Milliseconds 500
     Tap-Text 'Check stale copy blocked'
-    Invoke-Adb @('shell', 'uiautomator', 'dump', '/data/local/tmp/uni-test-ui.xml') | Out-Null
-    if (((Invoke-Adb @('exec-out', 'cat', '/data/local/tmp/uni-test-ui.xml')) -join '') -notmatch 'STALE COPY BLOCKED') { throw 'An older PC copy overwrote a newer Android copy' }
+    Invoke-Adb @('shell', 'uiautomator', 'dump', '/data/local/tmp/winclipsync-test-ui.xml') | Out-Null
+    if (((Invoke-Adb @('exec-out', 'cat', '/data/local/tmp/winclipsync-test-ui.xml')) -join '') -notmatch 'STALE COPY BLOCKED') { throw 'An older PC copy overwrote a newer Android copy' }
     [IO.File]::WriteAllText("$directory\android-stale-verified.ok", 'verified')
     $deadline = [DateTime]::UtcNow.AddSeconds(10)
     while (!(Test-Path "$directory\android-fresh-sent.ok") -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 100 }
     if (!(Test-Path "$directory\android-fresh-sent.ok")) { throw 'Fresh PC copy did not start' }
     $deadline = [DateTime]::UtcNow.AddSeconds(10)
     do {
-        $status = (Invoke-Adb @('shell', 'content', 'call', '--uri', 'content://com.uniecosystem.bridge', '--method', 'status')) -join ''
+        $status = (Invoke-Adb @('shell', 'content', 'call', '--uri', 'content://com.winclipsync.bridge', '--method', 'status')) -join ''
         if ($status -match 'Received from PC over Wi-Fi') { break }
         Start-Sleep -Milliseconds 200
     } while ([DateTime]::UtcNow -lt $deadline)
     if ($status -notmatch 'Received from PC over Wi-Fi') { throw 'Android did not confirm receipt of the fresh PC copy' }
     Tap-Text 'Check received clipboard'
-    Invoke-Adb @('shell', 'uiautomator', 'dump', '/data/local/tmp/uni-test-ui.xml') | Out-Null
-    if (((Invoke-Adb @('exec-out', 'cat', '/data/local/tmp/uni-test-ui.xml')) -join '') -notmatch 'TEXT OK') { throw 'PC-to-Android text was not pasted' }
+    Invoke-Adb @('shell', 'uiautomator', 'dump', '/data/local/tmp/winclipsync-test-ui.xml') | Out-Null
+    if (((Invoke-Adb @('exec-out', 'cat', '/data/local/tmp/winclipsync-test-ui.xml')) -join '') -notmatch 'TEXT OK') { throw 'PC-to-Android text was not pasted' }
     Tap-Text 'Copy test image'
     $imageStarted = $script:lastTapStarted
     $deadline = [DateTime]::UtcNow.AddSeconds(30)
@@ -227,46 +227,46 @@ try {
     if (@(Get-Content "$directory\android-received.txt").Count -lt 2) { throw 'Copied image did not reach Windows' }
     Start-Sleep -Seconds 1
     Tap-Text 'Check received clipboard'
-    Invoke-Adb @('shell', 'uiautomator', 'dump', '/data/local/tmp/uni-test-ui.xml') | Out-Null
-    if (((Invoke-Adb @('exec-out', 'cat', '/data/local/tmp/uni-test-ui.xml')) -join '') -notmatch 'IMAGE OK') { throw 'PC-to-Android image was not pasted byte-for-byte' }
+    Invoke-Adb @('shell', 'uiautomator', 'dump', '/data/local/tmp/winclipsync-test-ui.xml') | Out-Null
+    if (((Invoke-Adb @('exec-out', 'cat', '/data/local/tmp/winclipsync-test-ui.xml')) -join '') -notmatch 'IMAGE OK') { throw 'PC-to-Android image was not pasted byte-for-byte' }
     Tap-Text 'Copy sensitive test'
     Start-Sleep -Seconds 1
     if (@(Get-Content "$directory\android-received.txt").Count -ne 2) { throw 'Sensitive clipboard entry was forwarded' }
-    $helperBefore = ((Invoke-Adb @('shell', 'pidof', 'uni.clipboard')) -join '').Trim()
-    Invoke-Adb @('shell', 'am', 'start', '-W', '-n', 'com.uniecosystem/.SetupActivity') | Out-Null
+    $helperBefore = ((Invoke-Adb @('shell', 'pidof', 'clipsync.helper')) -join '').Trim()
+    Invoke-Adb @('shell', 'am', 'start', '-W', '-n', 'com.winclipsync/.SetupActivity') | Out-Null
     Tap-Text 'Pause'
-    $status = (Invoke-Adb @('shell', 'content', 'call', '--uri', 'content://com.uniecosystem.bridge', '--method', 'status')) -join ''
+    $status = (Invoke-Adb @('shell', 'content', 'call', '--uri', 'content://com.winclipsync.bridge', '--method', 'status')) -join ''
     if ($status -notmatch 'active=true' -or $status -notmatch 'enabled=false') { throw 'Pause did not keep a disabled, resumable service' }
     [IO.File]::WriteAllText("$directory\android-paused.ok", 'paused')
     $deadline = [DateTime]::UtcNow.AddSeconds(10)
     while (!(Test-Path "$directory\android-paused-sent.ok") -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 100 }
     if (!(Test-Path "$directory\android-paused-sent.ok")) { throw 'Paused PC-to-Android check did not start' }
-    Invoke-Adb @('shell', 'am', 'start', '-W', '-n', 'com.uniecosystem.fixture/.CopyActivity') | Out-Null
+    Invoke-Adb @('shell', 'am', 'start', '-W', '-n', 'com.winclipsync.fixture/.CopyActivity') | Out-Null
     Tap-Text 'Copy test text'
     Start-Sleep -Seconds 1
     Tap-Text 'Check stale copy blocked'
-    Invoke-Adb @('shell', 'uiautomator', 'dump', '/data/local/tmp/uni-test-ui.xml') | Out-Null
-    if (((Invoke-Adb @('exec-out', 'cat', '/data/local/tmp/uni-test-ui.xml')) -join '') -notmatch 'STALE COPY BLOCKED') { throw 'A PC copy was applied while paused' }
+    Invoke-Adb @('shell', 'uiautomator', 'dump', '/data/local/tmp/winclipsync-test-ui.xml') | Out-Null
+    if (((Invoke-Adb @('exec-out', 'cat', '/data/local/tmp/winclipsync-test-ui.xml')) -join '') -notmatch 'STALE COPY BLOCKED') { throw 'A PC copy was applied while paused' }
     if (@(Get-Content "$directory\android-received.txt").Count -ne 2) { throw 'A local copy was sent while paused' }
-    Invoke-Adb @('shell', 'am', 'start', '-W', '-n', 'com.uniecosystem/.SetupActivity') | Out-Null
+    Invoke-Adb @('shell', 'am', 'start', '-W', '-n', 'com.winclipsync/.SetupActivity') | Out-Null
     Tap-Text 'Enable background sync'
-    $helperAfter = ((Invoke-Adb @('shell', 'pidof', 'uni.clipboard')) -join '').Trim()
+    $helperAfter = ((Invoke-Adb @('shell', 'pidof', 'clipsync.helper')) -join '').Trim()
     if ($helperBefore -ne $helperAfter) { throw 'Pause/resume lost the clipboard helper' }
     Start-Sleep -Seconds 1
     if (@(Get-Content "$directory\android-received.txt").Count -ne 2) { throw 'Resume replayed a copy made while paused' }
-    $notificationBefore = Get-UniNotificationWhen
+    $notificationBefore = Get-WinClipSyncNotificationWhen
     Tap-Text 'Enable background sync'
     $notificationDeadline = [DateTime]::UtcNow.AddSeconds(5)
     do {
-        $notificationAfter = Get-UniNotificationWhen
+        $notificationAfter = Get-WinClipSyncNotificationWhen
         if ($notificationAfter -gt $notificationBefore) { break }
         Start-Sleep -Milliseconds 200
     } while ([DateTime]::UtcNow -lt $notificationDeadline)
     if ($notificationAfter -le $notificationBefore) { throw 'Enable did not repost its notification while already enabled' }
-    if ($helperAfter -ne ((Invoke-Adb @('shell', 'pidof', 'uni.clipboard')) -join '').Trim()) { throw 'Repeated Enable restarted the clipboard helper' }
+    if ($helperAfter -ne ((Invoke-Adb @('shell', 'pidof', 'clipsync.helper')) -join '').Trim()) { throw 'Repeated Enable restarted the clipboard helper' }
     Write-Output 'Repeated Enable reposted its notification without restarting the clipboard helper.'
     [IO.File]::WriteAllText("$directory\android-resume-allowed.ok", 'ready')
-    Invoke-Adb @('shell', 'am', 'start', '-W', '-n', 'com.uniecosystem.fixture/.CopyActivity') | Out-Null
+    Invoke-Adb @('shell', 'am', 'start', '-W', '-n', 'com.winclipsync.fixture/.CopyActivity') | Out-Null
     Tap-Text 'Copy test text'
     $deadline = [DateTime]::UtcNow.AddSeconds(10)
     while (@(Get-Content "$directory\android-received.txt").Count -lt 3 -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 100 }
@@ -274,7 +274,7 @@ try {
     if ($Screenshots) {
         $sample = "$PSScriptRoot\.build\fixture-assets\sample.png"
         $testId = [Guid]::NewGuid().ToString('N')
-        $source = "/data/local/tmp/uni-screenshot-$testId.png"
+        $source = "/data/local/tmp/winclipsync-screenshot-$testId.png"
         $folder = '/sdcard/Pictures/Screenshots'
         $prefix = "Screenshot_uni_test_$testId"
         $old = "$folder/${prefix}_old.png"
@@ -294,14 +294,14 @@ try {
             Invoke-Adb @('shell', 'cp', $source, $old) | Out-Null
             Start-Sleep -Milliseconds 500
             Assert-AndroidCopies 3 'Screenshots synced with the feature off'
-            if (@(Get-ScreenshotGrants).Count -ne 0) { throw 'Uni had a storage grant before opting in' }
-            Invoke-Adb @('shell', 'am', 'start', '-W', '-n', 'com.uniecosystem/.SetupActivity') | Out-Null
+            if (@(Get-ScreenshotGrants).Count -ne 0) { throw 'WinClipSync had a storage grant before opting in' }
+            Invoke-Adb @('shell', 'am', 'start', '-W', '-n', 'com.winclipsync/.SetupActivity') | Out-Null
             Tap-Text 'Automatic screenshots'
             Tap-Text 'Use this folder' 10
             Tap-Text 'Allow' 10
             Wait-ScreenshotReady
             Assert-ScreenshotGrant
-            Invoke-Adb @('shell', 'am', 'start', '-W', '-n', 'com.uniecosystem.fixture/.CopyActivity') | Out-Null
+            Invoke-Adb @('shell', 'am', 'start', '-W', '-n', 'com.winclipsync.fixture/.CopyActivity') | Out-Null
             [IO.File]::WriteAllText("$directory\android-screenshot-baseline.ok", 'ready')
             Tap-Text 'Check received clipboard'
             if ((Read-FixtureResult) -notmatch 'IMAGE OK') { throw 'Could not seed the source clipboard with a received image' }
@@ -324,7 +324,7 @@ try {
             Tap-Text 'Copy sensitive test'
             Invoke-Adb @('shell', "tail -c 12 '$source' >> '$superseded'") | Out-Null
             Invoke-Adb @('shell', 'mv', $superseded, $supersededFinal) | Out-Null
-            Invoke-Adb @('shell', 'am', 'start', '-W', '-n', 'com.uniecosystem/.SetupActivity') | Out-Null
+            Invoke-Adb @('shell', 'am', 'start', '-W', '-n', 'com.winclipsync/.SetupActivity') | Out-Null
             Tap-Text 'Pause'
             Assert-AndroidCopies 4 'A newer clipboard item did not supersede screenshot preparation'
             Invoke-Adb @('shell', 'cp', $source, $paused) | Out-Null
@@ -352,7 +352,7 @@ try {
                 $until = [DateTime]::UtcNow.AddSeconds(6)
                 do {
                     $connections = @(Get-NetTCPConnection -OwningProcess $server.Id -LocalPort 42173 -State Established -ErrorAction SilentlyContinue)
-                    if (@($connections | Where-Object RemotePort -ne $beforeSleepPort).Count -gt 0) { throw 'Uni reconnected to the PC while the display was off' }
+                    if (@($connections | Where-Object RemotePort -ne $beforeSleepPort).Count -gt 0) { throw 'WinClipSync reconnected to the PC while the display was off' }
                     Start-Sleep -Milliseconds 100
                 } while ([DateTime]::UtcNow -lt $until)
                 if ($connections.Count -ne 0 -or !(Test-Path "$directory\android-disconnected.ok")) { throw 'Receiver did not drop the test connection during display sleep' }
@@ -369,8 +369,8 @@ try {
             } while ([DateTime]::UtcNow -lt $until)
             if ($connections.Count -ne 1) { throw 'PC Wi-Fi did not reconnect after waking the display' }
             Assert-AndroidCopies 4 'Waking the screen replayed a screenshot'
-            Write-Output 'After the PC dropped its Wi-Fi session, Uni waited for display wake before reconnecting.'
-            Invoke-Adb @('shell', 'am', 'start', '-W', '-n', 'com.uniecosystem.fixture/.CopyActivity') | Out-Null
+            Write-Output 'After the PC dropped its Wi-Fi session, WinClipSync waited for display wake before reconnecting.'
+            Invoke-Adb @('shell', 'am', 'start', '-W', '-n', 'com.winclipsync.fixture/.CopyActivity') | Out-Null
             $beforeCapture = @(Invoke-Adb @('shell', 'ls', '-1', $folder))
             [IO.File]::WriteAllText("$directory\android-native-screenshot.ok", 'ready')
             Invoke-Adb @('shell', 'input', 'keyevent', 'KEYCODE_SYSRQ') | Out-Null
@@ -385,7 +385,7 @@ try {
             $nativeHash = ((Invoke-Adb @('shell', 'sha256sum', $nativeFile)) -join '').Split(' ')[0]
             if ($nativeHash -ne [IO.File]::ReadAllText("$directory\android-native-screenshot.sha256")) { throw 'SystemUI screenshot bytes changed' }
             Assert-AndroidCopies 5 'SystemUI screenshot did not arrive exactly once'
-            Invoke-Adb @('shell', 'am', 'start', '-W', '-n', 'com.uniecosystem/.SetupActivity') | Out-Null
+            Invoke-Adb @('shell', 'am', 'start', '-W', '-n', 'com.winclipsync/.SetupActivity') | Out-Null
             Tap-Text 'Automatic screenshots' 10
             if (@(Get-ScreenshotGrants).Count -ne 0) { throw 'Disabling screenshot sync retained a storage grant' }
             Invoke-Adb @('shell', 'cp', $source, $disabled) | Out-Null

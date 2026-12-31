@@ -1,4 +1,4 @@
-package com.uniecosystem;
+package com.winclipsync;
 
 import android.content.ContentProvider;
 import android.content.ContentValues;

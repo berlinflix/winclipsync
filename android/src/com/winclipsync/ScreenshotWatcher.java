@@ -1,4 +1,4 @@
-package com.uniecosystem;
+package com.winclipsync;
 
 import android.app.KeyguardManager;
 import android.content.ContentResolver;
@@ -53,7 +53,7 @@ final class ScreenshotWatcher implements Closeable {
     private final ScheduledExecutorService deadlines;
     private final long startedWall = System.currentTimeMillis() - 1000;
     private final Set<String> seen = new HashSet<>();
-    private final HandlerThread thread = new HandlerThread("uni-screenshots");
+    private final HandlerThread thread = new HandlerThread("winclipsync-screenshots");
     private final Handler worker;
     private final Runnable refresh = this::scan;
     private volatile boolean closed;
@@ -127,7 +127,7 @@ final class ScreenshotWatcher implements Closeable {
         int kind = lower.endsWith(".png") ? 2 : lower.endsWith(".jpg") || lower.endsWith(".jpeg") ? 3 : 0;
         if (!lower.startsWith("screenshot") || kind == 0 || !validSegment(image)) return;
         if ((event & (FileObserver.CREATE | FileObserver.MOVED_TO)) != 0 && seen.add(image)) {
-            if (seen.size() > MAX_ENTRIES) { listener.failure("Too many screenshots; pause and resume Uni"); close(); return; }
+            if (seen.size() > MAX_ENTRIES) { listener.failure("Too many screenshots; pause and resume WinClipSync"); close(); return; }
             long created = SystemClock.elapsedRealtime();
             long token = unlocked() ? listener.captured(created) : -1;
             pending = token < 0 ? null : new Capture(prefix + image, kind, created, token);

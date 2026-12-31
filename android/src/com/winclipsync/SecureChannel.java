@@ -1,4 +1,4 @@
-package com.uniecosystem;
+package com.winclipsync;
 
 import android.os.SystemClock;
 import android.util.Base64;
@@ -13,6 +13,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
+import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.LongSupplier;
 import java.util.function.Consumer;
@@ -98,6 +99,11 @@ final class SecureChannel implements Closeable {
         synchronized (writeLock) { Wire.writeHosts(output, value); }
     }
 
+    void sendControl(byte[] message) throws IOException {
+        if (!alive) throw new IOException("Connection unavailable");
+        synchronized (writeLock) { Wire.writeControl(output, message); }
+    }
+
     static SSLContext pinned(final String pin) throws Exception {
         if (pin == null || !pin.matches("[a-fA-F0-9]{64}")) throw new CertificateException("Invalid identity pin");
         SSLContext context = SSLContext.getInstance("TLS");
@@ -118,12 +124,20 @@ final class SecureChannel implements Closeable {
     }
 
     void listen(BiFunction<Wire.Item, Long, Boolean> receive, LongSupplier version, Consumer<String> hosts, ScheduledExecutorService deadlines, Runnable disconnected) {
+        listen(receive, version, hosts, null, deadlines, disconnected);
+    }
+
+    // control is non-null only on links to the paired PC, which may send peer-pairing messages.
+    void listen(BiFunction<Wire.Item, Long, Boolean> receive, LongSupplier version, Consumer<String> hosts, BiConsumer<SecureChannel, byte[]> control,
+            ScheduledExecutorService deadlines, Runnable disconnected) {
         new Thread(() -> {
             try {
                 while (alive) {
                     int marker = input.readInt();
                     if (marker == Wire.HOSTS) {
                         hosts.accept(Wire.readHosts(input));
+                    } else if (marker == Wire.PEER && control != null) {
+                        control.accept(this, Wire.readControl(input));
                     } else if (marker == Wire.ACK) {
                         UUID id = new UUID(input.readLong(), input.readLong());
                         int result = input.readUnsignedByte();
@@ -150,7 +164,7 @@ final class SecureChannel implements Closeable {
             } catch (Exception failure) {
                 try { close(); } catch (IOException ignored) { }
             } finally { disconnected.run(); }
-        }, "uni-receive").start();
+        }, "winclipsync-receive").start();
     }
 
     private void tasks() { Runnable task; while ((task = engine.getDelegatedTask()) != null) task.run(); }

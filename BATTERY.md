@@ -2,11 +2,11 @@
 
 The matched unplugged comparison is pending. APK size, a short CPU sample, and emulator sleep tests measure different things from battery drain.
 
-Uni waits for clipboard, optional native screenshot-file, and network events. Android cancels outbound reconnect and discovery on display sleep. Established links can remain available without an app heartbeat. Incoming images are declined before decoding or writing when the Android device is asleep or locked. Optional screenshot observation stops when the display sleeps. It uses native file events without idle directory scans.
+WinClipSync waits for clipboard, optional native screenshot-file, and network events. Android cancels outbound reconnect and discovery on display sleep. Established links can remain available without an app heartbeat. Incoming images are declined before decoding or writing when the Android device is asleep or locked. Optional screenshot observation stops when the display sleeps. It uses native file events without idle directory scans.
 
 ## Enabled observations
 
-On 7 November 2026, both devices stayed unplugged, unused, and screen off with Uni enabled. The laptop was shut down. Times are local in India.
+On 7 November 2026, both devices stayed unplugged, unused, and screen off with WinClipSync enabled. The laptop was shut down. Times are local.
 
 | Device | Start | End | Elapsed | Whole-device drop |
 | --- | --- | --- | --- | --- |
@@ -31,8 +31,8 @@ The Android memory figures allocate a share of shared pages to each process. The
 
 On each device, record the battery percentage and local time before locking and again before reconnecting USB. Match the enabled and stopped runs on that device. Use similar starting charge and temperature, the same Wi-Fi and Bluetooth settings, and the same PC state. For these observations, repeat with the laptop shut down for 17 h 33 min on OnePlus and 8 h 12 min on Nothing.
 
-1. Leave the same Uni build enabled for the active interval. Record its APK hash and record whether optional automatic screenshots are enabled for current-build measurements.
-2. Force-stop Uni and verify its clipboard helper has stopped for the baseline interval.
+1. Leave the same WinClipSync build enabled for the active interval. Record its APK hash and record whether optional automatic screenshots are enabled for current-build measurements.
+2. Force-stop WinClipSync and verify its clipboard helper has stopped for the baseline interval.
 3. Leave both Androids unused and uncharged. Note any interruption, change in radios, or OS update. Repeat an interrupted or mismatched interval.
 
 The comparison reports each device's raw start and end levels, actual elapsed time, and percentage-point drop. It also shows the equivalent rate per eight hours when intervals differ slightly. Phone percentages are rounded, and one pair of runs is a practical check rather than a general battery claim.

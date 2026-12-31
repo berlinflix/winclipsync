@@ -1,10 +1,10 @@
 param([switch]$SkipBuild)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
-$exePath = Join-Path $root 'dist\Uni.exe'
+$exePath = Join-Path $root 'dist\WinClipSync.exe'
 if (!$SkipBuild) {
-    if (@(Get-Process Uni -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exePath }).Count -gt 0) {
-        throw 'Exit the Uni tray client before building release files.'
+    if (@(Get-Process WinClipSync -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exePath }).Count -gt 0) {
+        throw 'Exit the WinClipSync tray client before building release files.'
     }
     & "$root\test.ps1"
     if ($LASTEXITCODE -ne 0) { throw 'Release checks failed' }
@@ -13,10 +13,10 @@ if (!$SkipBuild) {
 [xml]$manifest = Get-Content -LiteralPath "$root\android\AndroidManifest.xml" -Raw
 $version = $manifest.manifest.GetAttribute('versionName', 'http://schemas.android.com/apk/res/android')
 if ($version -notmatch '^\d+(\.\d+){1,3}$') { throw 'Unsupported release version' }
-$apkPath = Join-Path $root 'dist\Uni.apk'
+$apkPath = Join-Path $root 'dist\WinClipSync.apk'
 $apkDigest = (Get-FileHash -LiteralPath $apkPath -Algorithm SHA256).Hash
 $assembly = [Reflection.Assembly]::LoadFile($exePath)
-$pin = $assembly.GetType('Uni.ApkIdentity').GetField('Sha256', [Reflection.BindingFlags]'NonPublic,Static').GetRawConstantValue()
+$pin = $assembly.GetType('WinClipSync.ApkIdentity').GetField('Sha256', [Reflection.BindingFlags]'NonPublic,Static').GetRawConstantValue()
 if ($pin -ne $apkDigest) { throw 'Windows build does not pin the release APK' }
 $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
 if (!$env:JAVA_HOME) { $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr' }
@@ -30,23 +30,23 @@ if (Test-Path -LiteralPath $assets) { throw 'Release directory already exists; p
 New-Item -ItemType Directory -Path $assets | Out-Null
 $stage = Join-Path $root ('.build\release-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $stage | Out-Null
-$zipEntries = @('Uni.exe', 'Uni.exe.config', 'SETUP.md', 'SECURITY.md', 'LICENSE')
+$zipEntries = @('WinClipSync.exe', 'WinClipSync.exe.config', 'allow-local-wifi.ps1', 'SETUP.md', 'SECURITY.md', 'LICENSE')
 foreach ($name in $zipEntries) {
-    $source = if ($name -like 'Uni.exe*') { Join-Path "$root\dist" $name } else { Join-Path $root $name }
+    $source = if ($name -like 'WinClipSync.exe*') { Join-Path "$root\dist" $name } else { Join-Path $root $name }
     Copy-Item -LiteralPath $source -Destination (Join-Path $stage $name)
 }
-$zipPath = Join-Path $assets "Uni-$version-preview-windows.zip"
+$zipPath = Join-Path $assets "WinClipSync-$version-preview-windows.zip"
 Compress-Archive -LiteralPath @($zipEntries | ForEach-Object { Join-Path $stage $_ }) -DestinationPath $zipPath
 $archive = [IO.Compression.ZipFile]::OpenRead($zipPath)
 try {
     $actualEntries = @($archive.Entries | ForEach-Object FullName | Sort-Object)
     if ($actualEntries.Count -ne $zipEntries.Count -or @(Compare-Object ($zipEntries | Sort-Object) $actualEntries).Count -ne 0) { throw 'Unexpected file in release ZIP' }
 } finally { $archive.Dispose() }
-Copy-Item -LiteralPath $apkPath -Destination (Join-Path $assets "Uni-$version-preview.apk")
+Copy-Item -LiteralPath $apkPath -Destination (Join-Path $assets "WinClipSync-$version-preview.apk")
 foreach ($name in @('SETUP.md', 'SECURITY.md', 'RELEASE_NOTES.md', 'LICENSE', 'TESTING.md', 'BATTERY.md')) { Copy-Item -LiteralPath (Join-Path $root $name) -Destination (Join-Path $assets $name) }
 $windowsSignature = (Get-AuthenticodeSignature -LiteralPath $exePath).Status
 [IO.File]::WriteAllLines((Join-Path $assets 'VERIFY.txt'), @(
-    "Uni $version preview",
+    "WinClipSync $version preview",
     'APK signature verified; Windows build pins this exact APK.',
     ('APK signer certificate SHA-256: ' + $certificate[0].Groups[1].Value.ToUpperInvariant()),
     ('Windows Authenticode status: ' + $windowsSignature),
