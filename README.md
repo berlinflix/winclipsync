@@ -4,12 +4,12 @@
 
 **Copy on your Android phone, paste on your Windows PC, and the other way round.** WinClipSync syncs text, links and real images, and if you want, every new screenshot, between Windows 11 and Android 14+ devices. Copies travel directly between your own devices over local Wi-Fi or Bluetooth, encrypted end to end. No cloud, no account, no ads, no tracking.
 
-[![Latest release](https://img.shields.io/github/v/release/berlinflix/clipboard-sync-windows-android?include_prereleases&label=release)](https://github.com/berlinflix/clipboard-sync-windows-android/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/berlinflix/winclipsync?include_prereleases&label=release)](https://github.com/berlinflix/winclipsync/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Android 14+](https://img.shields.io/badge/Android-14%2B-3DDC84)
 ![Windows 11](https://img.shields.io/badge/Windows-11-0078D4)
 
-**[Download](https://github.com/berlinflix/clipboard-sync-windows-android/releases/latest)** · [Install](#install) · [Troubleshooting](#troubleshooting) · [Setup guide](SETUP.md) · [Security](SECURITY.md) · [Changelog](RELEASE_NOTES.md)
+**[Download](https://github.com/berlinflix/winclipsync/releases/latest)** · [Install](#install) · [Troubleshooting](#troubleshooting) · [Setup guide](SETUP.md) · [Security](SECURITY.md) · [Changelog](RELEASE_NOTES.md)
 
 > [!IMPORTANT]
 > **Set your Wi-Fi network to Private in Windows.** WinClipSync syncs over Wi-Fi only on networks that Windows marks as **Private**. Open **Settings → Network & internet → Wi-Fi**, select your network and choose **Private network**. On **Public** networks it falls back to Bluetooth, which is much slower for images.
@@ -55,7 +55,7 @@ Previously used Uni, the old name of this app? Uninstall Uni on each Android dev
 
 ### 1. Set up the PC
 
-1. Download `WinClipSync-<version>-preview-windows.zip` from [Releases](https://github.com/berlinflix/clipboard-sync-windows-android/releases/latest) and extract it to a permanent folder, such as `C:\Apps\WinClipSync`.
+1. Download `WinClipSync-<version>-preview-windows.zip` from [Releases](https://github.com/berlinflix/winclipsync/releases/latest) and extract it to a permanent folder, such as `C:\Apps\WinClipSync`.
 2. Download Platform-Tools for Windows and extract it so that `adb.exe` is at `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`. If the Android SDK is already installed elsewhere, set the `ANDROID_HOME` environment variable to that SDK folder instead.
 3. **Set your home Wi-Fi to Private:** in **Settings → Network & internet → Wi-Fi**, select your network and choose **Private network**. WinClipSync's Wi-Fi sync works only on Private networks.
 4. Run `WinClipSync.exe`. Its icon appears next to the clock; click **^** if you can't see it. If Windows Firewall asks, allow **Private networks** only.
